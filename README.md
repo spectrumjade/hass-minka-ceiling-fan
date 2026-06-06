@@ -33,7 +33,7 @@ over 304 MHz. The following models of remote control are known to be compatible:
 
 | Photo | Model | Buttons | DIP switches | Notes |
 | ----- | ----- | ------- | ------------ | ----- |
-| _photo coming soon_ | **RC120-SL** / **DL-4103T02** | 5 — low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
+| _photo coming soon_ | **RC120** / **DL-4103T02** | 5 — low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
 
 **Learning remotes are not supported.** Certain Minka systems (often marketed
 as "256-bit") have **no DIP switches** and pair with a *learn* button on the
