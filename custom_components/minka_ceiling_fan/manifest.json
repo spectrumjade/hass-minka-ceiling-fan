@@ -1,7 +1,6 @@
 {
   "domain": "minka_ceiling_fan",
   "name": "Minka Ceiling Fan (RF)",
-  "version": "0.1.0",
   "codeowners": ["@spectrumjade"],
   "config_flow": true,
   "dependencies": ["radio_frequency"],
@@ -9,5 +8,6 @@
   "integration_type": "device",
   "iot_class": "assumed_state",
   "issue_tracker": "https://github.com/spectrumjade/hass-minka-ceiling-fan/issues",
-  "requirements": ["rf-protocols>=4.0.1"]
+  "requirements": ["rf-protocols>=4.0.1"],
+  "version": "0.1.0"
 }
