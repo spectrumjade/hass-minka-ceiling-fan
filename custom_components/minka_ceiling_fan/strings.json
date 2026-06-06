@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Minka Ceiling Fan (RF)",
+        "description": "Control a Minka ceiling fan over RF through a radio_frequency transmitter (e.g. an ESPHome CC1101 tuned to 304 MHz).",
+        "data": {
+          "name": "Name",
+          "transmitter": "RF transmitter",
+          "dips": "DIP switches"
+        },
+        "data_description": {
+          "transmitter": "The radio_frequency entity that will send the codes.",
+          "dips": "Four bits matching the DIP switch positions in your remote's battery compartment, in order (off = 0, on = 1). For example, 0000."
+        }
+      }
+    },
+    "error": {
+      "invalid_dips": "Enter exactly four bits, each 0 or 1 (for example, 0000)."
+    },
+    "abort": {
+      "no_transmitters": "No radio_frequency transmitters are available.",
+      "no_compatible_transmitters": "No transmitter supports 304 MHz OOK. Make sure your ESPHome CC1101 radio_frequency entity is set up and tuned to 304 MHz.",
+      "already_configured": "This fan is already configured."
+    }
+  }
+}
