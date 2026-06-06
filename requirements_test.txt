@@ -1,5 +1,7 @@
 # Install a pytest-homeassistant-custom-component version that pins Home
-# Assistant 2026.5+ (needed for the radio_frequency building block).
-pytest-homeassistant-custom-component>=0.13.0
+# Assistant 2026.5+ (needed for the radio_frequency building block). 0.13.330 is
+# the first release to pin a stable 2026.5 (earlier ones pull HA <2026.5, which
+# has no radio_frequency module and breaks every import-time dependency).
+pytest-homeassistant-custom-component>=0.13.330
 pytest-cov
 rf-protocols>=4.0.1
