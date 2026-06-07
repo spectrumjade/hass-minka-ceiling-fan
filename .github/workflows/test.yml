@@ -1,4 +1,4 @@
-name: CI
+name: Tests
 
 on:
   push:
@@ -6,28 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  validate:
-    name: Validate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Hassfest
-        uses: home-assistant/actions/hassfest@master
-
-      - name: HACS
-        uses: hacs/action@main
-        # HACS validates by fetching files from raw.githubusercontent.com, which
-        # 404s while this repo is private (and it also wants repo topics set). The
-        # check can't pass until the repo is published, so don't let it fail CI —
-        # it still runs and surfaces warnings. Drop this once the repo is public.
-        continue-on-error: true
-        with:
-          category: integration
-          # This integration isn't in the home-assistant/brands repo.
-          ignore: brands
-
   test:
     name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
