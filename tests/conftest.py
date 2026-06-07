@@ -11,9 +11,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 
-from custom_components.minka_ceiling_fan.const import CONF_DIPS, CONF_TRANSMITTER, DOMAIN
+from custom_components.minka_ceiling_fan.const import (
+    CONF_DIPS,
+    CONF_MODEL,
+    CONF_TRANSMITTER,
+    DOMAIN,
+)
 
-from .const import TRANSMITTER
+from .const import MODEL, TRANSMITTER
 
 pytest_plugins = "pytest_homeassistant_custom_component"
 
@@ -61,10 +66,11 @@ async def init_integration(
         title="Ceiling Fan",
         data={
             CONF_NAME: "Ceiling Fan",
+            CONF_MODEL: MODEL.model_id,
             CONF_TRANSMITTER: TRANSMITTER,
             CONF_DIPS: "0000",
         },
-        unique_id=f"{TRANSMITTER}_0000",
+        unique_id=f"{TRANSMITTER}_{MODEL.model_id}_0000",
     )
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)

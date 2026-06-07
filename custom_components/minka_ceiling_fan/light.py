@@ -41,15 +41,19 @@ class MinkaCeilingFanLight(LightEntity):
 
     def __init__(self, entry: MinkaCeilingFanConfigEntry) -> None:
         """Initialize the light."""
-        self._transmitter = entry.runtime_data.transmitter
-        self._dips = entry.runtime_data.dips
+        data = entry.runtime_data
+        self._model = data.model
+        self._transmitter = data.transmitter
+        self._dips = data.dips
         self._attr_unique_id = f"{entry.entry_id}_light"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
         self._attr_is_on = False
 
     async def _async_toggle(self) -> None:
         """Send the single light-toggle code."""
-        await async_transmit(self.hass, self._transmitter, self._dips, "light")
+        await async_transmit(
+            self.hass, self._model, self._transmitter, self._dips, "light"
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn the light on."""

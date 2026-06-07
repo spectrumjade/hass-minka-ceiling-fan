@@ -21,9 +21,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util.percentage import ordered_list_item_to_percentage
 
-from custom_components.minka_ceiling_fan.const import FREQUENCY_HZ, SPEED_LIST
+from .const import MODEL, TRANSMITTER, expected_timings
 
-from .const import TRANSMITTER, expected_timings
+FREQUENCY_HZ = MODEL.frequency_hz
+SPEED_LIST = list(MODEL.speeds)
 
 
 def _fan_entity_id(hass: HomeAssistant) -> str:

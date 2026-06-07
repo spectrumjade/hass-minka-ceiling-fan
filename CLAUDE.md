@@ -6,10 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A Home Assistant **custom integration** (HACS) that controls a Minka RF ceiling fan
 by reproducing its handheld remote's sub-GHz signals. It does not talk to the fan
-directly — it transmits raw OOK waveforms at 304 MHz through Home Assistant's
+directly — it transmits raw OOK waveforms through Home Assistant's
 `radio_frequency` transmitter building block (e.g. an ESPHome device with a CC1101
 radio). The fan is one-way: there is no feedback, so every entity uses
 **assumed/optimistic state**.
+
+The user picks their **remote model** when adding the integration; the model is the
+single source of truth for both the RF protocol and the fan's capabilities (speeds,
+whether there's a light, whether it's reversible). Today the only supported model is
+the **RC120-SL** (3-speed, 304 MHz), but the design is built to grow.
 
 The integration code lives entirely in `custom_components/minka_ceiling_fan/`.
 
@@ -30,48 +35,70 @@ validation** on every push — keep `manifest.json` and `hacs.json` valid.
 
 The signal path is layered, lowest to highest:
 
-1. **`const.py`** — protocol definition and frame assembly. Defines the 13-bit
-   frame layout (`FRAME_HEAD` + 4 DIP bits + `FRAME_MID` + 6-bit one-hot command),
-   the `COMMAND_BITS` map (off/low/medium/high/light), and `build_code()` /
-   `build_release_code()` which assemble a binary string from DIP switches + a
-   command name. This is the single source of truth for the protocol.
-2. **`encoder.py`** — `encode_frame()` turns a 13-bit binary string into the
+1. **`models.py`** — the per-remote-model registry. A frozen `RemoteModel` dataclass
+   bundles the **wire protocol** (frequency, repeat count, frame layout
+   `frame_head`/`frame_mid`/`dip_count`, the `command_bits` map, `release_command`)
+   with the fan's **capabilities** (`speeds` ordered slow→fast, `has_light`,
+   `reversible`), plus `build_code()` / `build_release_code()` / `is_valid_dips()`.
+   `MODELS` maps `model_id` → `RemoteModel`; `RC120_SL` is the one real entry and
+   `DEFAULT_MODEL_ID`. This is the single source of truth for both protocol and
+   capabilities — everything downstream reads from the selected model.
+2. **`encoder.py`** — `encode_frame()` turns a binary frame string into the
    mark-first signed-microsecond timing list HA's `radio_frequency` transmitter
    expects (`+` = carrier on, `-` = off). Mark width carries the bit value; the
-   opening space is dropped because it's indistinguishable from idle.
-3. **`transmit.py`** — `async_transmit()` is the shared send helper. It mirrors the
-   real remote's burst: button frame × `REPEAT_COUNT` (4) followed by the key-release
-   frame × `REPEAT_COUNT`, all in **one** `OOKCommand` (`repeat_count=1`) so the
+   opening space is dropped because it's indistinguishable from idle. (The OOK
+   symbol timing here is shared across the Minka remotes captured so far.)
+3. **`transmit.py`** — `async_transmit(hass, model, transmitter, dips, command)` is
+   the shared send helper. It mirrors the real remote's burst: button frame ×
+   `model.repeat_count` followed by the key-release frame × `model.repeat_count`,
+   all in **one** `OOKCommand` (`repeat_count=1`) at `model.frequency_hz` so the
    inter-frame gap applies uniformly. Both platforms call this.
-4. **`fan.py` / `light.py`** — the two entity platforms. Both are assumed-state.
-   `fan.py` maps percentages to the `SPEED_LIST` (low/medium/high) and remembers the
-   last non-zero speed for plain turn-on. `light.py` is ONOFF and sends the same
-   single toggle code for both on and off.
+4. **`fan.py` / `light.py`** — the two entity platforms. Both are assumed-state and
+   resolve their model from `entry.runtime_data`. `fan.py` maps percentages to
+   `model.speeds`, remembers the last non-zero speed (defaulting to the fastest) for
+   plain turn-on, and adds `FanEntityFeature.DIRECTION` + `async_set_direction` only
+   when `model.reversible` (the reversible model must define `forward`/`reverse`
+   command bits). `light.py` is ONOFF and sends the same single toggle code for both
+   on and off; it's only set up when `model.has_light`.
 
-Supporting files: **`__init__.py`** sets up/unloads the FAN and LIGHT platforms and
-stashes `transmitter` + `dips` in typed `entry.runtime_data`
-(`MinkaCeilingFanData`). **`config_flow.py`** is UI-only (no YAML): it discovers
-304 MHz OOK transmitters via `async_get_transmitters`, validates the 4-bit DIP
-string, and uses `{transmitter}_{dips}` as the unique id.
+Supporting files: **`const.py`** now holds only `DOMAIN` and the config keys
+(`CONF_TRANSMITTER`, `CONF_DIPS`, `CONF_MODEL`). **`__init__.py`** resolves the
+model from `CONF_MODEL`, stashes `model` + `transmitter` + `dips` in typed
+`entry.runtime_data` (`MinkaCeilingFanData`), and forwards the LIGHT platform only
+when `model.has_light`. **`config_flow.py`** is
+UI-only (no YAML): a model-picker step (`user`/`reconfigure`) then a device-details
+step (`device`) that discovers `model.frequency_hz` OOK transmitters via
+`async_get_transmitters`, validates DIPs against the model, and uses
+`{transmitter}_{model_id}_{dips}` as the unique id. **Reconfigure** is supported and
+can change the model, transmitter, and DIP switches after creation.
 
 ### Key conventions
 
-- **DIP switches** are a 4-char `"0"/"1"` string (e.g. `"0000"`), DIP1 → bit 2,
-  ON = `1`. They are validated in both `const._frame()` and the config flow.
-- The protocol constants (`SHORT_US`, `FREQUENCY_HZ`, command bits, repeat count)
-  were reverse-engineered from `rtl_433` captures of a physical remote. **Do not
-  change them speculatively** — they reproduce real captured waveforms byte for
-  byte. The full reverse-engineering record is in `remotes/DL-4103T02.md`.
+- **DIP switches** are a `"0"/"1"` string whose length is the model's `dip_count`
+  (4 for the RC120-SL, e.g. `"0000"`), DIP1 → bit 2, ON = `1`. Validated by
+  `RemoteModel.is_valid_dips()` in both the model's frame assembly and the config
+  flow.
+- The protocol values in a `RemoteModel` (frequency, command bits, repeat count) and
+  the encoder's symbol timing (`SHORT_US`) were reverse-engineered from `rtl_433`
+  captures of a physical remote. **Do not change them speculatively** — they
+  reproduce real captured waveforms byte for byte. The full record is in
+  `remotes/DL-4103T02.md`.
 - Tests in `test_encoder.py` lock the waveform against real captures and need no HA
   runtime. The HA-level tests use `pytest-homeassistant-custom-component` fixtures
   in `conftest.py` (`init_integration`, `sent_commands` which patches
-  `transmit.async_send_command` to capture sent commands). `tests/const.py`
-  provides `expected_timings()` to build the exact burst a command should produce.
+  `transmit.async_send_command` to capture sent commands). `tests/const.py` exposes
+  the default `MODEL` and an `expected_timings()` helper that builds the exact burst
+  a command should produce. `test_init.py` registers a synthetic no-light/reversible
+  model to exercise the capability branching without a second real capture.
 
 ## Adding support for another remote
 
-Other Minka DIP-switch remotes (RC210, RC400, etc.) use different bit layouts and
-command encodings. Adding one means new entries/logic in `const.py` (frame layout
-and command bits), validated against an `rtl_433` capture — see the protocol section
-and open-questions in `remotes/DL-4103T02.md`. The hidden SW1/SW3/SW7 buttons there
-are **not** one-hot and intentionally unsupported until bench-tested.
+Other Minka DIP-switch remotes (RC210, RC400, 6-speed variants, etc.) use different
+command encodings and capabilities. Adding one is a **new `RemoteModel` entry in
+`models.py`'s `MODELS`** plus a label in the config-flow picker (strings already use
+a generic model select) — no entity-code changes needed for speeds/light/reverse,
+since those are driven by the model. Populate the model only from a real `rtl_433`
+capture; do not invent bit layouts. See the protocol section and open questions in
+`remotes/DL-4103T02.md` — e.g. the hidden SW1/SW3/SW7 buttons (suspected speeds 4-6
+on 6-speed units) are **not** one-hot and intentionally unsupported until
+bench-tested, and `SW10` may be the reverse-direction button on reversible models.

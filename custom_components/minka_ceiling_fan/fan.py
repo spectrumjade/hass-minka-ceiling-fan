@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.fan import FanEntity, FanEntityFeature
+from homeassistant.components.fan import (
+    DIRECTION_FORWARD,
+    FanEntity,
+    FanEntityFeature,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -14,11 +18,8 @@ from homeassistant.util.percentage import (
 )
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN, SPEED_LIST
+from .const import DOMAIN
 from .transmit import async_transmit
-
-# Speed picked when turning on without an explicit percentage.
-_DEFAULT_ON_SPEED = "high"
 
 
 async def async_setup_entry(
@@ -37,49 +38,61 @@ class MinkaCeilingFan(FanEntity):
     _attr_name = None
     _attr_should_poll = False
     _attr_assumed_state = True
-    _attr_supported_features = (
-        FanEntityFeature.SET_SPEED
-        | FanEntityFeature.TURN_ON
-        | FanEntityFeature.TURN_OFF
-    )
 
     def __init__(self, entry: MinkaCeilingFanConfigEntry) -> None:
         """Initialize the fan."""
-        self._transmitter = entry.runtime_data.transmitter
-        self._dips = entry.runtime_data.dips
+        data = entry.runtime_data
+        self._model = data.model
+        self._transmitter = data.transmitter
+        self._dips = data.dips
+        self._speeds = list(self._model.speeds)
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="Minka",
-            model="RF Ceiling Fan",
+            manufacturer=self._model.manufacturer,
+            model=self._model.name,
         )
+
+        features = (
+            FanEntityFeature.SET_SPEED
+            | FanEntityFeature.TURN_ON
+            | FanEntityFeature.TURN_OFF
+        )
+        if self._model.reversible:
+            features |= FanEntityFeature.DIRECTION
+            self._attr_current_direction = DIRECTION_FORWARD
+        self._attr_supported_features = features
+
         # Optimistic state (the fan provides no feedback).
         self._attr_is_on = False
         self._attr_percentage = 0
         # Last non-zero speed, restored when turning on without a percentage.
+        # Defaults to the fastest speed (the last entry, slowest to fastest).
         self._last_on_percentage = ordered_list_item_to_percentage(
-            SPEED_LIST, _DEFAULT_ON_SPEED
+            self._speeds, self._speeds[-1]
         )
 
     @property
     def speed_count(self) -> int:
         """Return the number of speeds the fan supports."""
-        return len(SPEED_LIST)
+        return len(self._speeds)
 
     async def _async_send(self, command: str) -> None:
         """Encode a command and transmit it through the radio_frequency entity."""
-        await async_transmit(self.hass, self._transmitter, self._dips, command)
+        await async_transmit(
+            self.hass, self._model, self._transmitter, self._dips, command
+        )
 
     async def async_set_percentage(self, percentage: int) -> None:
         """Set the fan speed as a percentage."""
         if percentage == 0:
             await self.async_turn_off()
             return
-        speed = percentage_to_ordered_list_item(SPEED_LIST, percentage)
+        speed = percentage_to_ordered_list_item(self._speeds, percentage)
         await self._async_send(speed)
         self._attr_is_on = True
-        self._attr_percentage = ordered_list_item_to_percentage(SPEED_LIST, speed)
+        self._attr_percentage = ordered_list_item_to_percentage(self._speeds, speed)
         self._last_on_percentage = self._attr_percentage
         self.async_write_ha_state()
 
@@ -101,4 +114,14 @@ class MinkaCeilingFan(FanEntity):
         await self._async_send("off")
         self._attr_is_on = False
         self._attr_percentage = 0
+        self.async_write_ha_state()
+
+    async def async_set_direction(self, direction: str) -> None:
+        """Set the spin direction (only offered by reversible models).
+
+        ``direction`` is Home Assistant's forward/reverse constant, which the
+        reversible model uses verbatim as a ``command_bits`` key.
+        """
+        await self._async_send(direction)
+        self._attr_current_direction = direction
         self.async_write_ha_state()

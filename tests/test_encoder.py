@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.minka_ceiling_fan.const import (
-    COMMAND_BITS,
-    DEFAULT_DIPS,
-    build_code,
-    build_release_code,
-)
 from custom_components.minka_ceiling_fan.encoder import encode_frame
+from custom_components.minka_ceiling_fan.models import DEFAULT_MODEL_ID, get_model
+
+MODEL = get_model(DEFAULT_MODEL_ID)
+COMMAND_BITS = MODEL.command_bits
+DEFAULT_DIPS = MODEL.default_dips
+build_code = MODEL.build_code
+build_release_code = MODEL.build_release_code
 
 # The OFF frame's exact mark/space sequence. The mark widths (345 us = bit 0,
 # 690 us = bit 1) and short/long spaces were confirmed against an rtl_433 capture
