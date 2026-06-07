@@ -28,8 +28,10 @@ pytest tests/test_fan.py::test_name -k name   # one test
 pytest --cov=custom_components.minka_ceiling_fan --cov-report=term-missing  # what CI runs
 ```
 
-CI (`.github/workflows/ci.yml`) additionally runs **hassfest** and **HACS
-validation** on every push — keep `manifest.json` and `hacs.json` valid.
+CI is split into two workflows: `.github/workflows/test.yml` runs the pytest
+suite, and `.github/workflows/validate.yml` runs **hassfest** and **HACS**
+validation (on every push/PR and on a daily schedule) — keep `manifest.json` and
+`hacs.json` valid.
 
 ## Architecture
 

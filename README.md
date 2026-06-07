@@ -136,8 +136,9 @@ pytest
 `tests/test_encoder.py` validates the protocol with no hardware: it checks that
 the encoder reproduces real `rtl_433` captures of the remote byte for byte.
 
-CI (`.github/workflows/ci.yml`) runs hassfest, HACS validation, and the test
-suite on every push.
+CI runs the test suite (`.github/workflows/test.yml`) plus hassfest and HACS
+validation (`.github/workflows/validate.yml`, also on a daily schedule) on every
+push.
 
 </details>
 
