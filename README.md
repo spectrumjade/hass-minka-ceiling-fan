@@ -31,9 +31,9 @@ CC1101) becomes your bridge to the fan.
 This integration speaks the Minka **DIP-switch** remote protocol that operates
 over 304 MHz. The following models of remote control are known to be compatible:
 
-| Photo | Model | Buttons | DIP switches | Notes |
+|       | Model | Buttons | DIP switches | Notes |
 | ----- | ----- | ------- | ------------ | ----- |
-| ![Minka RC120-SL remote](/images/remotes/rc120/rc120-sl.jpg) | **RC120** / **DL-4103T02** | 5 — low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
+| <img src="/images/remotes/rc120/rc120-sl.jpg" width="200" alt="Minka RC120-SL remote" /> | **RC120** / **DL-4103T02** | 5 — low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
 
 **Learning remotes are not supported.** Certain Minka systems (often marketed
 as "256-bit") have **no DIP switches** and pair with a *learn* button on the
