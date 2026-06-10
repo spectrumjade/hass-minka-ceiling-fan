@@ -50,7 +50,11 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
         self._dips = data.dips
         self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}"
         self._attr_unique_id = f"{entry.entry_id}_light"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+        # Name the shared device here too: platforms set up concurrently, so the
+        # entity id must not depend on the fan winning the race to name it.
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name=entry.title
+        )
         self._attr_is_on = False
 
     async def async_added_to_hass(self) -> None:

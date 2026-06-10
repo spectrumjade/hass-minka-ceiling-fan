@@ -46,7 +46,11 @@ class MinkaCeilingFanLightSyncButton(ButtonEntity):
         """Initialize the sync button."""
         self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}"
         self._attr_unique_id = f"{entry.entry_id}_light_sync"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
+        # Name the shared device here too (platforms set up concurrently) so the
+        # entity id is deterministic regardless of which platform names it first.
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name=entry.title
+        )
 
     async def async_press(self) -> None:
         """Tell the light its state was toggled externally; transmit nothing."""
