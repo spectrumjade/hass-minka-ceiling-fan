@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
 from rf_protocols import ModulationType
 
 from homeassistant.components.fan import (
@@ -13,15 +16,26 @@ from homeassistant.components.fan import (
 )
 from homeassistant.const import (
     ATTR_ENTITY_ID,
+    CONF_NAME,
     SERVICE_TURN_OFF,
     SERVICE_TURN_ON,
     STATE_OFF,
     STATE_ON,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.util.percentage import ordered_list_item_to_percentage
 
+from custom_components.minka_ceiling_fan.const import (
+    CONF_DIPS,
+    CONF_MODEL,
+    CONF_TRANSMITTER,
+    DOMAIN,
+)
+
 from .const import MODEL, TRANSMITTER, expected_timings
+
+# Predictable entity id: device name "Ceiling Fan", nameless primary fan entity.
+FAN_ENTITY_ID = "fan.ceiling_fan"
 
 FREQUENCY_HZ = MODEL.frequency_hz
 SPEED_LIST = list(MODEL.speeds)
@@ -54,6 +68,35 @@ async def test_entity_registered(
     assert state is not None
     assert state.state == STATE_OFF
     assert state.attributes[ATTR_PERCENTAGE] == 0
+
+
+async def test_fan_restores_state(hass: HomeAssistant, sent_commands: list) -> None:
+    """The fan restores its assumed on state and speed across a restart."""
+    percentage = ordered_list_item_to_percentage(SPEED_LIST, SPEED_LIST[1])
+    mock_restore_cache(
+        hass, [State(FAN_ENTITY_ID, STATE_ON, {ATTR_PERCENTAGE: percentage})]
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        title="Ceiling Fan",
+        data={
+            CONF_NAME: "Ceiling Fan",
+            CONF_MODEL: MODEL.model_id,
+            CONF_TRANSMITTER: TRANSMITTER,
+            CONF_DIPS: "0000",
+        },
+        unique_id=f"{TRANSMITTER}_{MODEL.model_id}_0000",
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get(FAN_ENTITY_ID)
+    assert state.state == STATE_ON
+    assert state.attributes[ATTR_PERCENTAGE] == percentage
+    # Restoring must not transmit anything.
+    assert sent_commands == []
 
 
 @pytest.mark.parametrize("speed", SPEED_LIST)

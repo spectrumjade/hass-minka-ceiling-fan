@@ -26,10 +26,15 @@ type MinkaCeilingFanConfigEntry = ConfigEntry[MinkaCeilingFanData]
 
 
 def _platforms(model: RemoteModel) -> list[Platform]:
-    """Platforms to set up for ``model`` -- the light only exists if it has one."""
+    """Platforms to set up for ``model``.
+
+    The light (and its companion remote-sync button) only exist when the model
+    has a light.
+    """
     platforms = [Platform.FAN]
     if model.has_light:
         platforms.append(Platform.LIGHT)
+        platforms.append(Platform.BUTTON)
     return platforms
 
 

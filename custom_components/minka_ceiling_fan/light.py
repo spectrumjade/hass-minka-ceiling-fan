@@ -11,12 +11,15 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.light import ColorMode, LightEntity
-from homeassistant.core import HomeAssistant
+from homeassistant.const import STATE_ON
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_LIGHT_SYNC
 from .transmit import async_transmit
 
 
@@ -29,7 +32,7 @@ async def async_setup_entry(
     async_add_entities([MinkaCeilingFanLight(entry)])
 
 
-class MinkaCeilingFanLight(LightEntity):
+class MinkaCeilingFanLight(LightEntity, RestoreEntity):
     """The light on a Minka ceiling fan, toggled over RF."""
 
     _attr_has_entity_name = True
@@ -45,9 +48,30 @@ class MinkaCeilingFanLight(LightEntity):
         self._model = data.model
         self._transmitter = data.transmitter
         self._dips = data.dips
+        self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}"
         self._attr_unique_id = f"{entry.entry_id}_light"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
         self._attr_is_on = False
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last assumed state and listen for remote-sync presses."""
+        await super().async_added_to_hass()
+        if (last_state := await self.async_get_last_state()) is not None:
+            self._attr_is_on = last_state.state == STATE_ON
+        # The light-sync button (see button.py) lets the user re-align our
+        # assumed state after toggling the light with the physical remote --
+        # the only way to flip our belief without also transmitting RF.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self._sync_signal, self._handle_remote_sync
+            )
+        )
+
+    @callback
+    def _handle_remote_sync(self) -> None:
+        """Flip the assumed state to match a toggle done on the physical remote."""
+        self._attr_is_on = not self._attr_is_on
+        self.async_write_ha_state()
 
     async def _async_toggle(self) -> None:
         """Send the single light-toggle code."""
@@ -56,13 +80,29 @@ class MinkaCeilingFanLight(LightEntity):
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn the light on."""
+        """Turn the light on.
+
+        The remote only has a toggle, so we transmit only when we believe the
+        light is off. Re-asserting a state we're already in can't correct
+        anything on a toggle device — it would flip the light the wrong way —
+        so a redundant on (e.g. a scene re-sending on to an already-on light)
+        is a no-op.
+        """
+        if self._attr_is_on:
+            return
         await self._async_toggle()
         self._attr_is_on = True
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn the light off."""
+        """Turn the light off.
+
+        Mirror of ``async_turn_on``: only transmit when we believe the light is
+        on. This is what stops a redundant off — such as a HomeKit "all lights
+        off" scene sending off to an already-off light — from toggling it on.
+        """
+        if not self._attr_is_on:
+            return
         await self._async_toggle()
         self._attr_is_on = False
         self.async_write_ha_state()
