@@ -5,13 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.fan import (
+    ATTR_DIRECTION,
+    ATTR_PERCENTAGE,
     DIRECTION_FORWARD,
     FanEntity,
     FanEntityFeature,
 )
+from homeassistant.const import STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util.percentage import (
     ordered_list_item_to_percentage,
     percentage_to_ordered_list_item,
@@ -31,7 +35,7 @@ async def async_setup_entry(
     async_add_entities([MinkaCeilingFan(entry)])
 
 
-class MinkaCeilingFan(FanEntity):
+class MinkaCeilingFan(FanEntity, RestoreEntity):
     """A Minka ceiling fan controlled over RF."""
 
     _attr_has_entity_name = True
@@ -72,6 +76,20 @@ class MinkaCeilingFan(FanEntity):
         self._last_on_percentage = ordered_list_item_to_percentage(
             self._speeds, self._speeds[-1]
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last assumed state across restarts (the fan gives none)."""
+        await super().async_added_to_hass()
+        if (last_state := await self.async_get_last_state()) is None:
+            return
+        self._attr_is_on = last_state.state == STATE_ON
+        if (percentage := last_state.attributes.get(ATTR_PERCENTAGE)) is not None:
+            self._attr_percentage = percentage
+            if percentage > 0:
+                self._last_on_percentage = percentage
+        if self._model.reversible:
+            if (direction := last_state.attributes.get(ATTR_DIRECTION)) is not None:
+                self._attr_current_direction = direction
 
     @property
     def speed_count(self) -> int:

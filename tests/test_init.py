@@ -3,18 +3,29 @@
 from __future__ import annotations
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    mock_restore_cache,
+)
 
 from homeassistant.components.fan import (
+    ATTR_DIRECTION,
+    ATTR_PERCENTAGE,
     DIRECTION_REVERSE,
     DOMAIN as FAN_DOMAIN,
     SERVICE_SET_DIRECTION,
     FanEntityFeature,
 )
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES, CONF_NAME
-from homeassistant.core import HomeAssistant
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_SUPPORTED_FEATURES,
+    CONF_NAME,
+    STATE_ON,
+)
+from homeassistant.core import HomeAssistant, State
 
 from custom_components.minka_ceiling_fan import models
 from custom_components.minka_ceiling_fan.const import (
@@ -77,6 +88,8 @@ async def test_setup_and_unload(
     assert entry.state is ConfigEntryState.LOADED
     assert hass.states.async_entity_ids("fan")
     assert hass.states.async_entity_ids("light")
+    # The light brings a companion remote-sync button.
+    assert hass.states.async_entity_ids("button")
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -131,6 +144,8 @@ async def test_lightless_model_has_no_light(
     fan_ids = hass.states.async_entity_ids(FAN_DOMAIN)
     assert len(fan_ids) == 1
     assert not hass.states.async_entity_ids(LIGHT_DOMAIN)
+    # No light means no light-sync button either.
+    assert not hass.states.async_entity_ids(BUTTON_DOMAIN)
 
     state = hass.states.get(fan_ids[0])
     assert state.attributes["percentage_step"] == pytest.approx(100 / 6)
@@ -174,3 +189,42 @@ async def test_reversible_model_sends_direction(
     _, rf_command = sent_commands[-1]
     assert rf_command.get_raw_timings() == expected
     assert hass.states.get(fan_id).attributes["direction"] == DIRECTION_REVERSE
+
+
+async def test_reversible_model_restores_direction(
+    hass: HomeAssistant,
+    sent_commands: list,
+    register_test_model: RemoteModel,
+) -> None:
+    """A reversible model restores its spin direction across a restart."""
+    model = register_test_model
+    mock_restore_cache(
+        hass,
+        [
+            State(
+                "fan.test_fan",
+                STATE_ON,
+                {ATTR_PERCENTAGE: 50, ATTR_DIRECTION: DIRECTION_REVERSE},
+            )
+        ],
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        title="Test Fan",
+        unique_id=f"{TRANSMITTER}_{model.model_id}_0000",
+        data={
+            CONF_NAME: "Test Fan",
+            CONF_MODEL: model.model_id,
+            CONF_TRANSMITTER: TRANSMITTER,
+            CONF_DIPS: "0000",
+        },
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = hass.states.get("fan.test_fan")
+    assert state.state == STATE_ON
+    assert state.attributes[ATTR_DIRECTION] == DIRECTION_REVERSE
+    assert sent_commands == []

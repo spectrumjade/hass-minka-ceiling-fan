@@ -55,19 +55,32 @@ The signal path is layered, lowest to highest:
    `model.repeat_count` followed by the key-release frame × `model.repeat_count`,
    all in **one** `OOKCommand` (`repeat_count=1`) at `model.frequency_hz` so the
    inter-frame gap applies uniformly. Both platforms call this.
-4. **`fan.py` / `light.py`** — the two entity platforms. Both are assumed-state and
-   resolve their model from `entry.runtime_data`. `fan.py` maps percentages to
-   `model.speeds`, remembers the last non-zero speed (defaulting to the fastest) for
-   plain turn-on, and adds `FanEntityFeature.DIRECTION` + `async_set_direction` only
-   when `model.reversible` (the reversible model must define `forward`/`reverse`
-   command bits). `light.py` is ONOFF and sends the same single toggle code for both
-   on and off; it's only set up when `model.has_light`.
+4. **`fan.py` / `light.py` / `button.py`** — the entity platforms. All are
+   assumed-state, resolve their model from `entry.runtime_data`, and use
+   `RestoreEntity` so the optimistic state survives a restart (matching HA's own
+   `honeywell_string_lights` / `novy_cooker_hood` reference integrations). `fan.py`
+   maps percentages to `model.speeds`, remembers the last non-zero speed (defaulting
+   to the fastest) for plain turn-on, and adds `FanEntityFeature.DIRECTION` +
+   `async_set_direction` only when `model.reversible` (the reversible model must
+   define `forward`/`reverse` command bits). `light.py` is ONOFF and sends the same
+   single toggle code for on and off, but **only transmits when the requested state
+   differs from the assumed state** — a redundant on/off is a no-op, so a HomeKit
+   "all lights off" scene can't toggle an already-off light on. It's only set up
+   when `model.has_light`. `button.py` is the companion **"Correct light state"
+   button** (`EntityCategory.CONFIG`, also gated on `model.has_light`): pressing it
+   flips the light's assumed state *without* transmitting, the only way to re-align
+   HA whenever its belief drifts from reality (remote used, a weak transmission the
+   fan missed, fixture power-cycled). Every RF transmit moves bulb and belief
+   together, preserving any drift, so a no-RF flip is the only correction. It reaches
+   the light via the `SIGNAL_LIGHT_SYNC` dispatcher signal (suffixed with the entry
+   id).
 
-Supporting files: **`const.py`** now holds only `DOMAIN` and the config keys
-(`CONF_TRANSMITTER`, `CONF_DIPS`, `CONF_MODEL`). **`__init__.py`** resolves the
+Supporting files: **`const.py`** holds `DOMAIN`, the config keys
+(`CONF_TRANSMITTER`, `CONF_DIPS`, `CONF_MODEL`), and the `SIGNAL_LIGHT_SYNC`
+dispatcher signal. **`__init__.py`** resolves the
 model from `CONF_MODEL`, stashes `model` + `transmitter` + `dips` in typed
-`entry.runtime_data` (`MinkaCeilingFanData`), and forwards the LIGHT platform only
-when `model.has_light`. **`config_flow.py`** is
+`entry.runtime_data` (`MinkaCeilingFanData`), and forwards the LIGHT and BUTTON
+platforms only when `model.has_light`. **`config_flow.py`** is
 UI-only (no YAML): a model-picker step (`user`/`reconfigure`) then a device-details
 step (`device`) that discovers `model.frequency_hz` OOK transmitters via
 `async_get_transmitters`, validates DIPs against the model, and uses

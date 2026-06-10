@@ -15,3 +15,7 @@ DOMAIN: Final = "minka_ceiling_fan"
 CONF_TRANSMITTER: Final = "transmitter"
 CONF_DIPS: Final = "dips"
 CONF_MODEL: Final = "model"
+
+# Dispatcher signal (suffixed with the entry id) the light-sync button sends to
+# tell the light its assumed state was toggled externally, with no RF involved.
+SIGNAL_LIGHT_SYNC: Final = f"{DOMAIN}_light_sync"
