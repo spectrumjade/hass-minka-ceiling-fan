@@ -15,7 +15,13 @@ DOMAIN: Final = "minka_ceiling_fan"
 CONF_TRANSMITTER: Final = "transmitter"
 CONF_DIPS: Final = "dips"
 CONF_MODEL: Final = "model"
+# Optional radio_frequency receiver used to hear the physical remote.
+CONF_RECEIVER: Final = "receiver"
 
 # Dispatcher signal (suffixed with the entry id) the light-sync button sends to
 # tell the light its assumed state was toggled externally, with no RF involved.
 SIGNAL_LIGHT_SYNC: Final = f"{DOMAIN}_light_sync"
+
+# Dispatcher signal (suffixed with the entry id) carrying the command name of each
+# button press decoded from the physical remote by the RF receiver.
+SIGNAL_REMOTE_PRESS: Final = f"{DOMAIN}_remote_press"

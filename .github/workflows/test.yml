@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # pytest-homeassistant-custom-component pinning HA 2026.5+ (needed for
-        # the radio_frequency building block) requires Python 3.14.
+        # pytest-homeassistant (pins HA 2026.11+, needed for radio_frequency
+        # receive support) requires Python 3.14.
         python-version: ["3.14"]
     steps:
       - uses: actions/checkout@v4

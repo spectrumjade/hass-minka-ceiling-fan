@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN, SIGNAL_LIGHT_SYNC
+from .const import DOMAIN, SIGNAL_LIGHT_SYNC, SIGNAL_REMOTE_PRESS
 from .transmit import async_transmit
 
 
@@ -49,6 +49,7 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
         self._transmitter = data.transmitter
         self._dips = data.dips
         self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}"
+        self._press_signal = f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}"
         self._attr_unique_id = f"{entry.entry_id}_light"
         # Name the shared device here too: platforms set up concurrently, so the
         # entity id must not depend on the fan winning the race to name it.
@@ -70,6 +71,19 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
                 self.hass, self._sync_signal, self._handle_remote_sync
             )
         )
+        # The light button pressed on the physical remote, heard by the
+        # optional RF receiver: the bulb toggled, so toggle our belief too.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self._press_signal, self._handle_remote_press
+            )
+        )
+
+    @callback
+    def _handle_remote_press(self, command: str) -> None:
+        """Toggle the assumed state when the remote's light button is pressed."""
+        if command == "light":
+            self._handle_remote_sync()
 
     @callback
     def _handle_remote_sync(self) -> None:

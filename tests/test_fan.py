@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     mock_restore_cache,
 )
@@ -37,7 +37,8 @@ from .const import MODEL, TRANSMITTER, expected_timings
 # Predictable entity id: device name "Ceiling Fan", nameless primary fan entity.
 FAN_ENTITY_ID = "fan.ceiling_fan"
 
-FREQUENCY_HZ = MODEL.frequency_hz
+# The RC120-SL's measured carrier, locked so a change to it is deliberate.
+FREQUENCY_HZ = 303_875_000
 SPEED_LIST = list(MODEL.speeds)
 
 
@@ -55,8 +56,8 @@ def _assert_sent(sent_commands: list, command: str) -> None:
     assert rf_command.frequency == FREQUENCY_HZ
     assert rf_command.modulation is ModulationType.OOK
     # Repeats are baked into the timings (button x N then release x N), so the
-    # command itself is sent once.
-    assert rf_command.repeat_count == 1
+    # command is sent once: rf_protocols' repeat_count counts *additional* sends.
+    assert rf_command.repeat_count == 0
     assert rf_command.get_raw_timings() == expected_timings(command)
 
 

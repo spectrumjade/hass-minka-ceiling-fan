@@ -2,13 +2,37 @@
 
 from __future__ import annotations
 
+import logging
+import time
+
 from rf_protocols.commands.ook import OOKCommand
 
 from homeassistant.components.radio_frequency import async_send_command
 from homeassistant.core import HomeAssistant
+from homeassistant.util.hass_dict import HassKey
 
 from .encoder import encode_frame
 from .models import RemoteModel
+
+_LOGGER = logging.getLogger(__name__)
+
+# A receiver near the transmitter can hear our own bursts. Frames for a code
+# family (model + DIPs) received while we transmit it, or within this many
+# seconds afterwards, are treated as our echo rather than the physical remote.
+ECHO_WINDOW = 1.0
+# Upper bound on how long a send may keep the receiver muted if it never returns.
+_MAX_SEND_TIME = 5.0
+
+# (model_id, dips) -> monotonic time until which received frames are ignored.
+DATA_QUIET_UNTIL: HassKey[dict[tuple[str, str], float]] = HassKey(
+    "minka_ceiling_fan_quiet_until"
+)
+
+
+def is_echo_window(hass: HomeAssistant, model: RemoteModel, dips: str) -> bool:
+    """Return whether we are transmitting, or just transmitted, this code family."""
+    quiet_until = hass.data.get(DATA_QUIET_UNTIL, {}).get((model.model_id, dips), 0.0)
+    return time.monotonic() < quiet_until
 
 
 async def async_transmit(
@@ -29,9 +53,26 @@ async def async_transmit(
     """
     button = encode_frame(model.build_code(dips, command))
     release = encode_frame(model.build_release_code(dips))
-    rf_command = OOKCommand(
-        frequency=model.frequency_hz,
-        timings=button * model.repeat_count + release * model.repeat_count,
-        repeat_count=1,
+    timings = button * model.repeat_count + release * model.repeat_count
+    # Logged so a receiver capture can be matched against what we sent (to spot
+    # our own transmissions echoing back through the receiver).
+    _LOGGER.debug(
+        "Transmitting %r (dips=%s) via %s (%d timings): %s",
+        command,
+        dips,
+        transmitter,
+        len(timings),
+        timings,
     )
-    await async_send_command(hass, transmitter, rf_command)
+    # rf_protocols' repeat_count counts *additional* sends (ESPHome receives
+    # repeat_count + 1), so 0 sends the burst exactly once, like the remote.
+    rf_command = OOKCommand(
+        frequency=model.frequency_hz, timings=timings, repeat_count=0
+    )
+    quiet = hass.data.setdefault(DATA_QUIET_UNTIL, {})
+    key = (model.model_id, dips)
+    quiet[key] = time.monotonic() + _MAX_SEND_TIME
+    try:
+        await async_send_command(hass, transmitter, rf_command)
+    finally:
+        quiet[key] = time.monotonic() + ECHO_WINDOW

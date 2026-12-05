@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     mock_restore_cache,
 )
@@ -46,7 +46,7 @@ LIGHTLESS_REVERSIBLE = RemoteModel(
     model_id="test_6speed_rev",
     name="Test 6-speed reversible",
     manufacturer="Test",
-    frequency_hz=304_000_000,
+    frequency_hz=303_875_000,
     repeat_count=4,
     frame_head="01",
     frame_mid="1",

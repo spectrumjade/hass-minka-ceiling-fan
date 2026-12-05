@@ -27,10 +27,12 @@
         "data": {
           "name": "Name",
           "transmitter": "RF transmitter",
+          "receiver": "RF receiver (optional)",
           "dips": "DIP switches"
         },
         "data_description": {
           "transmitter": "The radio_frequency entity that will send the codes.",
+          "receiver": "A radio_frequency receiver tuned to this model's frequency, used to hear the physical remote. Leave empty if you don't have one.",
           "dips": "The bits matching the DIP switch positions in your remote's battery compartment, in order (off = 0, on = 1)."
         }
       }

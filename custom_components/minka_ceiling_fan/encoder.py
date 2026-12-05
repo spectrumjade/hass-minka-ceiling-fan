@@ -1,6 +1,6 @@
 """Encode a 13-bit Minka command frame into raw OOK timings.
 
-The fan listens for an on-off-keyed frame at 304 MHz. Each bit is one symbol
+The fan listens for an on-off-keyed frame at ~303.9 MHz. Each bit is one symbol
 -- a space (carrier off) followed by a mark (carrier on) -- built from a short or
 long pulse:
 

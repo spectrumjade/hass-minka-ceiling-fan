@@ -92,7 +92,9 @@ RC120_SL = RemoteModel(
     model_id="rc120_sl",
     name="Minka RC120-SL (3-speed)",
     manufacturer="Minka",
-    frequency_hz=304_000_000,
+    # The remote's measured carrier (the FCC grant lists 303.914 MHz). The
+    # nominal "304 MHz" is too far off for a narrow-band receiver to hear it.
+    frequency_hz=303_875_000,
     repeat_count=4,
     frame_head="01",  # fixed preamble, bits 0-1
     frame_mid="1",  # fixed bit 6, between the DIPs and the command

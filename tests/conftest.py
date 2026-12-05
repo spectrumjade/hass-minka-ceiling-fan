@@ -6,26 +6,25 @@ from collections.abc import Iterator
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.radio_frequency.common import (
+    MockRadioFrequencyReceiverEntity,
+    init_radio_frequency_fixture_helper,
+)
 
+from homeassistant.components.radio_frequency import DATA_COMPONENT
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 
 from custom_components.minka_ceiling_fan.const import (
     CONF_DIPS,
     CONF_MODEL,
+    CONF_RECEIVER,
     CONF_TRANSMITTER,
     DOMAIN,
 )
 
 from .const import MODEL, TRANSMITTER
-
-pytest_plugins = "pytest_homeassistant_custom_component"
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
-    """Enable loading of the custom integration for every test."""
 
 
 @pytest.fixture
@@ -76,3 +75,36 @@ async def init_integration(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture
+async def rf_receiver(hass: HomeAssistant) -> MockRadioFrequencyReceiverEntity:
+    """Set up the real radio_frequency component with a mock receiver at the
+    model's frequency."""
+    await init_radio_frequency_fixture_helper(hass)
+    receiver = MockRadioFrequencyReceiverEntity(
+        "minka_test_receiver",
+        frequency_ranges=[
+            (MODEL.frequency_hz - 1_000_000, MODEL.frequency_hz + 1_000_000)
+        ],
+    )
+    await hass.data[DATA_COMPONENT].async_add_entities([receiver])
+    await hass.async_block_till_done()
+    return receiver
+
+
+def receiver_entry(receiver_entity_id: str) -> MockConfigEntry:
+    """A config entry for the default fan that listens to ``receiver_entity_id``."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        version=1,
+        title="Ceiling Fan",
+        data={
+            CONF_NAME: "Ceiling Fan",
+            CONF_MODEL: MODEL.model_id,
+            CONF_TRANSMITTER: TRANSMITTER,
+            CONF_DIPS: "0000",
+            CONF_RECEIVER: receiver_entity_id,
+        },
+        unique_id=f"{TRANSMITTER}_{MODEL.model_id}_0000",
+    )

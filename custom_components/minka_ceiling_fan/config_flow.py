@@ -8,6 +8,7 @@ all be changed after creation.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -18,13 +19,51 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
 )
+from homeassistant.components.radio_frequency import (
+    DATA_COMPONENT,
+    RadioFrequencyReceiverEntity,
+    async_get_receivers,
+    async_get_transmitters,
+)
 from homeassistant.const import CONF_NAME
-from homeassistant.components.radio_frequency import async_get_transmitters
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
-from .const import CONF_DIPS, CONF_MODEL, CONF_TRANSMITTER, DOMAIN
-from .models import DEFAULT_MODEL_ID, MODELS, get_model
+from .const import CONF_DIPS, CONF_MODEL, CONF_RECEIVER, CONF_TRANSMITTER, DOMAIN
+from .models import DEFAULT_MODEL_ID, MODELS, RemoteModel, get_model
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _discover_receivers(hass: HomeAssistant, model: RemoteModel) -> list[str]:
+    """Return receivers that can hear ``model``; log why when there are none.
+
+    The receiver field is hidden when this is empty, so the debug log is the only
+    way to tell "no receiver entity exists" from "a receiver exists but doesn't
+    cover this model's frequency".
+    """
+    try:
+        receivers = async_get_receivers(
+            hass, model.frequency_hz, ModulationType.OOK
+        )
+    except HomeAssistantError as err:
+        _LOGGER.debug("Not offering an RF receiver: %s", err)
+        return []
+    if not receivers:
+        component = hass.data.get(DATA_COMPONENT)
+        others = {
+            entity.entity_id: entity.supported_frequency_ranges
+            for entity in (component.entities if component else [])
+            if isinstance(entity, RadioFrequencyReceiverEntity)
+        }
+        _LOGGER.debug(
+            "Not offering an RF receiver: none supports %s Hz OOK "
+            "(receivers and their frequency ranges in Hz: %s)",
+            model.frequency_hz,
+            others,
+        )
+    return receivers
 
 
 class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -83,7 +122,7 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_device(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Collect the transmitter, DIP switches, and name for the chosen model."""
+        """Collect the transmitter, optional receiver, DIP switches, and name."""
         assert self._model_id is not None
         model = get_model(self._model_id)
 
@@ -96,6 +135,10 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_transmitters")
         if not transmitters:
             return self.async_abort(reason="no_compatible_transmitters")
+
+        # Receivers are optional: with no compatible one, the field is simply
+        # not offered (the reason is debug-logged).
+        receivers = _discover_receivers(self.hass, model)
 
         reconfigure = self.source == SOURCE_RECONFIGURE
         entry = self._get_reconfigure_entry() if reconfigure else None
@@ -114,6 +157,8 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_TRANSMITTER: transmitter,
                     CONF_DIPS: dips,
                 }
+                if receiver := user_input.get(CONF_RECEIVER):
+                    data[CONF_RECEIVER] = receiver
                 if reconfigure:
                     assert entry is not None
                     if any(
@@ -138,21 +183,34 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
         transmitter_default = source.get(CONF_TRANSMITTER, transmitters[0])
         if transmitter_default not in transmitters:
             transmitter_default = transmitters[0]
-        schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_NAME, default=source.get(CONF_NAME, "Ceiling Fan")
-                ): str,
-                vol.Required(
-                    CONF_TRANSMITTER, default=transmitter_default
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(include_entities=list(transmitters))
-                ),
-                vol.Required(
-                    CONF_DIPS, default=source.get(CONF_DIPS, model.default_dips)
-                ): str,
-            }
-        )
+        fields: dict[Any, Any] = {
+            vol.Required(
+                CONF_NAME, default=source.get(CONF_NAME, "Ceiling Fan")
+            ): str,
+            vol.Required(
+                CONF_TRANSMITTER, default=transmitter_default
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(include_entities=list(transmitters))
+            ),
+            vol.Required(
+                CONF_DIPS, default=source.get(CONF_DIPS, model.default_dips)
+            ): str,
+        }
+        if receivers:
+            # A suggested value (not a default) so the user can clear it to stop
+            # listening; a default would be re-filled when the field is emptied.
+            receiver_suggestion = source.get(CONF_RECEIVER)
+            if receiver_suggestion not in receivers:
+                receiver_suggestion = None
+            fields[
+                vol.Optional(
+                    CONF_RECEIVER,
+                    description={"suggested_value": receiver_suggestion},
+                )
+            ] = selector.EntitySelector(
+                selector.EntitySelectorConfig(include_entities=list(receivers))
+            )
+        schema = vol.Schema(fields)
         return self.async_show_form(
             step_id="device",
             data_schema=self.add_suggested_values_to_schema(schema, user_input),

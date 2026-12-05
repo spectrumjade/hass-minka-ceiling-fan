@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Home Assistant **custom integration** (HACS) that controls a Minka RF ceiling fan
+A Home Assistant **custom integration** (Marketplace custom repository; the Marketplace is HACS built into HA since 2026.11) that controls a Minka RF ceiling fan
 by reproducing its handheld remote's sub-GHz signals. It does not talk to the fan
 directly — it transmits raw OOK waveforms through Home Assistant's
 `radio_frequency` transmitter building block (e.g. an ESPHome device with a CC1101
@@ -14,14 +14,14 @@ radio). The fan is one-way: there is no feedback, so every entity uses
 The user picks their **remote model** when adding the integration; the model is the
 single source of truth for both the RF protocol and the fan's capabilities (speeds,
 whether there's a light, whether it's reversible). Today the only supported model is
-the **RC120-SL** (3-speed, 304 MHz), but the design is built to grow.
+the **RC120-SL** (3-speed, 303.875 MHz), but the design is built to grow.
 
 The integration code lives entirely in `custom_components/minka_ceiling_fan/`.
 
 ## Commands
 
 ```bash
-pip install -r requirements_test.txt   # test deps (pins HA 2026.5+ via pytest-homeassistant-custom-component)
+pip install -r requirements_test.txt   # test deps (HA's official pytest-homeassistant, pins HA 2026.11+)
 pytest                                  # run the whole suite
 pytest tests/test_encoder.py           # one file
 pytest tests/test_fan.py::test_name -k name   # one test
@@ -53,7 +53,8 @@ The signal path is layered, lowest to highest:
 3. **`transmit.py`** — `async_transmit(hass, model, transmitter, dips, command)` is
    the shared send helper. It mirrors the real remote's burst: button frame ×
    `model.repeat_count` followed by the key-release frame × `model.repeat_count`,
-   all in **one** `OOKCommand` (`repeat_count=1`) at `model.frequency_hz` so the
+   all in **one** `OOKCommand` sent once (`repeat_count=0` — in `rf_protocols` it
+   counts *additional* sends; ESPHome is told `repeat_count + 1`) at `model.frequency_hz` so the
    inter-frame gap applies uniformly. Both platforms call this.
 4. **`fan.py` / `light.py` / `button.py`** — the entity platforms. All are
    assumed-state, resolve their model from `entry.runtime_data`, and use
@@ -74,16 +75,36 @@ The signal path is layered, lowest to highest:
    together, preserving any drift, so a no-RF flip is the only correction. It reaches
    the light via the `SIGNAL_LIGHT_SYNC` dispatcher signal (suffixed with the entry
    id).
+5. **`receive.py`** — optional RF *receive* (HA 2026.11+). When the entry has a
+   `CONF_RECEIVER`, `async_start_receiver_listener()` subscribes to that
+   `radio_frequency` receiver via `async_subscribe_receiver`, tracking its
+   availability so it (re)subscribes when the receiver loads late or after an
+   ESPHome reconnect/reload. Each signal is debug-logged raw, then decoded by
+   **`decoder.py`**: `decode_command()` (the inverse of the encoder) splits marks
+   and spaces into short/long *per frame*, because receivers shorten marks and
+   stretch spaces, and accepts a bit only when its mark and preceding space agree.
+   It returns a `command_bits` key or `RELEASE`, or `None` for anything else (wrong
+   length/fixed bits/DIPs, noise). `PressTracker` collapses the repeated frames of
+   a held button into one press (a run ends at a release frame or 0.5 s silence).
+   Frames heard while/just after we transmit the same model+DIPs are dropped as our
+   own echo (`transmit.is_echo_window`, `ECHO_WINDOW` = 1 s). Each press goes out on
+   the `SIGNAL_REMOTE_PRESS` dispatcher signal (suffixed with the entry id): the fan
+   sets speed/off/direction and the light toggles its assumed state, with no RF
+   sent. ESPHome's received signals carry no frequency, so filtering is by frame
+   structure and DIPs. The decoder is locked against real CC1101 captures in
+   `tests/fixtures/` (`test_decoder.py`).
 
 Supporting files: **`const.py`** holds `DOMAIN`, the config keys
-(`CONF_TRANSMITTER`, `CONF_DIPS`, `CONF_MODEL`), and the `SIGNAL_LIGHT_SYNC`
-dispatcher signal. **`__init__.py`** resolves the
-model from `CONF_MODEL`, stashes `model` + `transmitter` + `dips` in typed
+(`CONF_TRANSMITTER`, `CONF_DIPS`, `CONF_MODEL`, `CONF_RECEIVER`), and the `SIGNAL_LIGHT_SYNC` and `SIGNAL_REMOTE_PRESS`
+dispatcher signals. **`__init__.py`** resolves the
+model from `CONF_MODEL`, stashes `model` + `transmitter` + `dips` (+ optional `receiver`) in typed
 `entry.runtime_data` (`MinkaCeilingFanData`), and forwards the LIGHT and BUTTON
 platforms only when `model.has_light`. **`config_flow.py`** is
 UI-only (no YAML): a model-picker step (`user`/`reconfigure`) then a device-details
 step (`device`) that discovers `model.frequency_hz` OOK transmitters via
-`async_get_transmitters`, validates DIPs against the model, and uses
+`async_get_transmitters` (plus an optional receiver picker from
+`async_get_receivers`, shown only when compatible receivers exist; stored only when
+chosen, and kept out of the unique id), validates DIPs against the model, and uses
 `{transmitter}_{model_id}_{dips}` as the unique id. **Reconfigure** is supported and
 can change the model, transmitter, and DIP switches after creation.
 
@@ -99,9 +120,12 @@ can change the model, transmitter, and DIP switches after creation.
   reproduce real captured waveforms byte for byte. The full record is in
   `remotes/DL-4103T02.md`.
 - Tests in `test_encoder.py` lock the waveform against real captures and need no HA
-  runtime. The HA-level tests use `pytest-homeassistant-custom-component` fixtures
+  runtime. The HA-level tests use HA's official `pytest-homeassistant` package
+  (the old `pytest-homeassistant-custom-component` is retired) with fixtures
   in `conftest.py` (`init_integration`, `sent_commands` which patches
-  `transmit.async_send_command` to capture sent commands). `tests/const.py` exposes
+  `transmit.async_send_command` to capture sent commands; `rf_receiver`, which sets up the real `radio_frequency`
+  component with a mock receiver at the model's frequency, plus the
+  `receiver_entry()` helper). `tests/const.py` exposes
   the default `MODEL` and an `expected_timings()` helper that builds the exact burst
   a command should produce. `test_init.py` registers a synthetic no-light/reversible
   model to exercise the capability branching without a second real capture.

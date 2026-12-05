@@ -1,7 +1,8 @@
-# Install a pytest-homeassistant-custom-component version that pins Home
-# Assistant 2026.5+ (needed for the radio_frequency building block). 0.13.330 is
-# the first release to pin a stable 2026.5 (earlier ones pull HA <2026.5, which
-# has no radio_frequency module and breaks every import-time dependency).
-pytest-homeassistant-custom-component>=0.13.330
+# Home Assistant's official test harness. Each release pins the matching
+# homeassistant version; 2026.11 is the first with radio_frequency *receive*
+# support (receiver entities + async_subscribe_receiver). The radio-frequency
+# extra pulls in the mock RF transmitter/receiver test helpers.
+# (Replaces pytest-homeassistant-custom-component, retired after HA 2026.10.)
+pytest-homeassistant[radio-frequency]>=2026.11.0
 pytest-cov
 rf-protocols>=4.0.1

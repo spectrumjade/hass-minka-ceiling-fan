@@ -9,8 +9,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import ConfigEntryError
 
-from .const import CONF_DIPS, CONF_MODEL, CONF_TRANSMITTER
+from .const import (
+    CONF_DIPS,
+    CONF_MODEL,
+    CONF_RECEIVER,
+    CONF_TRANSMITTER,
+    SIGNAL_REMOTE_PRESS,
+)
 from .models import MODELS, RemoteModel, get_model
+from .receive import async_start_receiver_listener
 
 
 @dataclass
@@ -20,6 +27,8 @@ class MinkaCeilingFanData:
     model: RemoteModel
     transmitter: str
     dips: str
+    # Optional RF receiver that hears the physical remote; None if not set up.
+    receiver: str | None = None
 
 
 type MinkaCeilingFanConfigEntry = ConfigEntry[MinkaCeilingFanData]
@@ -50,7 +59,19 @@ async def async_setup_entry(
         model=model,
         transmitter=entry.data[CONF_TRANSMITTER],
         dips=entry.data[CONF_DIPS],
+        receiver=entry.data.get(CONF_RECEIVER),
     )
+    if receiver := entry.runtime_data.receiver:
+        entry.async_on_unload(
+            async_start_receiver_listener(
+                hass,
+                receiver,
+                entry.title,
+                model,
+                entry.runtime_data.dips,
+                f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}",
+            )
+        )
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(model))
     return True
 

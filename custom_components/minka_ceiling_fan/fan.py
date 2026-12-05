@@ -8,12 +8,14 @@ from homeassistant.components.fan import (
     ATTR_DIRECTION,
     ATTR_PERCENTAGE,
     DIRECTION_FORWARD,
+    DIRECTION_REVERSE,
     FanEntity,
     FanEntityFeature,
 )
 from homeassistant.const import STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util.percentage import (
@@ -22,7 +24,7 @@ from homeassistant.util.percentage import (
 )
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_REMOTE_PRESS
 from .transmit import async_transmit
 
 
@@ -50,6 +52,7 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         self._transmitter = data.transmitter
         self._dips = data.dips
         self._speeds = list(self._model.speeds)
+        self._press_signal = f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}"
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -80,6 +83,12 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         """Restore the last assumed state across restarts (the fan gives none)."""
         await super().async_added_to_hass()
+        # Presses of the physical remote heard by the optional RF receiver.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, self._press_signal, self._handle_remote_press
+            )
+        )
         if (last_state := await self.async_get_last_state()) is None:
             return
         self._attr_is_on = last_state.state == STATE_ON
@@ -90,6 +99,27 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         if self._model.reversible:
             if (direction := last_state.attributes.get(ATTR_DIRECTION)) is not None:
                 self._attr_current_direction = direction
+
+    @callback
+    def _handle_remote_press(self, command: str) -> None:
+        """Follow a button pressed on the physical remote (nothing is sent)."""
+        if command == "off":
+            self._attr_is_on = False
+            self._attr_percentage = 0
+        elif command in self._speeds:
+            self._attr_is_on = True
+            self._attr_percentage = ordered_list_item_to_percentage(
+                self._speeds, command
+            )
+            self._last_on_percentage = self._attr_percentage
+        elif self._model.reversible and command in (
+            DIRECTION_FORWARD,
+            DIRECTION_REVERSE,
+        ):
+            self._attr_current_direction = command
+        else:
+            return
+        self.async_write_ha_state()
 
     @property
     def speed_count(self) -> int:

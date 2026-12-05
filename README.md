@@ -1,6 +1,6 @@
 # Minka Ceiling Fan (RF)
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.5%2B-41BDF5.svg)](https://www.home-assistant.io/)
+[![Home Assistant Marketplace: custom repository](https://img.shields.io/badge/Marketplace-custom%20repository-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5.svg)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Control a **Minka RF ceiling fan** from Home Assistant.
@@ -9,7 +9,7 @@ Minka makes a range of RF-controlled products under different product lines. Thi
 integration is built to grow across them; its first supported product type is the
 **3-speed ceiling fan** driven by the DIP-switch **RC120** remote.
 
-The fan's handheld remote talks over sub-GHz RF (~304 MHz OOK). This integration
+The fan's handheld remote talks over sub-GHz RF (303.875 MHz OOK). This integration
 reproduces those signals through Home Assistant's `radio_frequency` transmitter
 platform, so any compatible transmitter (for example an ESPHome device with a
 CC1101) becomes your bridge to the fan.
@@ -17,18 +17,23 @@ CC1101) becomes your bridge to the fan.
 ## Features
 - **Fan** entity with speed control.
 - **Light** entity for the remote's light toggle.
+- *Optional:* follows the physical remote, so the fan and light stay in sync when
+  someone uses it.
 - **UI configuration**
 
 ## Requirements
-- Home Assistant **2026.5 or newer**
-- A working `radio_frequency` **transmitter** entity tuned to **304 MHz, OOK** -
+- Home Assistant **2026.11 or newer**
+- A working `radio_frequency` **transmitter** entity covering **303.875 MHz, OOK** -
   e.g. an [ESPHome](https://esphome.io/) device with a
   [CC1101](https://esphome.io/components/cc1101/) radio. Make sure it is set up as
   a *transmitter*.
+- *Optional:* a `radio_frequency` **receiver** entity tuned to the same
+  frequency, to hear the physical remote (see
+  [Listening to the remote](#listening-to-the-remote-experimental)).
 
 ## Compatibility
 This integration speaks the Minka **DIP-switch** remote protocol that operates
-over 304 MHz. The following models of remote control are known to be compatible:
+over 303.875 MHz. The following models of remote control are known to be compatible:
 
 |       | Model | Buttons | DIP switches | Notes |
 | ----- | ----- | ------- | ------------ | ----- |
@@ -46,11 +51,14 @@ request; a capture of your remote with
 [`rtl_433`](https://github.com/merbanan/rtl_433) is usually all it takes to add it.
 
 ## Installation
-### HACS (recommended)
-1. In HACS, open **Integrations → ⋮ → Custom repositories**.
-2. Add `https://github.com/spectrumjade/hass-minka-ceiling-fan` with category
-   **Integration**.
-3. Install **Minka Ceiling Fan (RF)** and restart Home Assistant.
+### Marketplace (recommended)
+This integration is a custom repository in the Home Assistant Marketplace
+(formerly HACS):
+
+1. Go to **Settings → Marketplace** and select **Add from link** (upper-right).
+2. Enter `spectrumjade/hass-minka-ceiling-fan` and select **Add**. The
+   Marketplace asks you to connect GitHub first if you haven't.
+3. Open **Minka Ceiling Fan (RF)** in the list and select **Install**.
 
 ### Manual
 1. Copy `custom_components/minka_ceiling_fan/` into your `config/custom_components/`
@@ -60,7 +68,8 @@ request; a capture of your remote with
 ## Configuration
 1. Go to **Settings → Devices & Services → Add Integration** and search for
    **Minka Ceiling Fan (RF)**.
-2. Choose your `radio_frequency` transmitter and give the fan a name.
+2. Choose your `radio_frequency` transmitter and give the fan a name. If you
+   have a compatible `radio_frequency` receiver, you can optionally pick it too.
 3. Enter the **DIP switches**: four bits matching the switches in your remote's
    battery compartment, in order (off = `0`, on = `1`). If you've never touched
    them, leave the default `0000`.
@@ -71,10 +80,46 @@ Because the fan offers no feedback, both entities use **assumed state**: Home
 Assistant shows its best guess of the current state, the same way the remote works.
 If it ever drifts out of sync, just send the command again.
 
+## Listening to the remote (experimental)
+Home Assistant 2026.11 added RF *receive* support. If you pick a receiver when
+setting up (or reconfiguring) the fan, the integration listens for the physical
+remote and updates the fan and light whenever someone uses it: the speed and off
+buttons set the fan's state, and the light button toggles the light's assumed
+state. Nothing is transmitted in response.
+
+- Only frames from a remote with **your fan's DIP switches** count, so other
+  fans' remotes are ignored.
+- Each button press counts once, however long it's held, so a light press
+  toggles the light exactly once.
+- For a second after Home Assistant transmits, frames for this fan are ignored,
+  so a receiver hearing Home Assistant's own transmission doesn't count it as a
+  press.
+
+**Tune the receiver to the remote's real frequency.** The RC120-SL's carrier is
+about **303.875 MHz**, not the nominal 304 MHz, and at 304.000 MHz a CC1101
+receiver missed the presses. With ESPHome, set the CC1101's
+`frequency: 303.875MHz` and otherwise leave the CC1101 defaults alone; extra gain
+mostly adds noise. Each `ir_rf_proxy` must also report `frequency: 303.875MHz` so
+Home Assistant offers it for this fan.
+
+To see what the receiver hears, enable debug logging:
+
+```yaml
+logger:
+  logs:
+    custom_components.minka_ceiling_fan: debug
+```
+
+Each received signal is logged as `raw RF signal from <receiver> ... timings`,
+each decoded press as `remote pressed '<button>'`, and every command Home
+Assistant sends as `Transmitting ...`.
+
 ## Troubleshooting
-- **"No transmitter supports 304 MHz OOK."** Your `radio_frequency` transmitter
-  isn't set up or doesn't advertise that frequency. Confirm the entity exists, is a
-  transmitter (not receiver-only), and is tuned to 304 MHz.
+- **"No transmitter supports 303.875 MHz OOK"** (or the receiver field is
+  missing). Your `radio_frequency` transmitter or receiver isn't set up, or doesn't
+  report a frequency range covering 303.875 MHz. Confirm the entity exists and is a
+  transmitter (not receiver-only). With ESPHome, set each `ir_rf_proxy`'s
+  `frequency: 303.875MHz`.
 - **Nothing happens when I send a command.** Verify the transmitter works
   independently, and that it's within range of the fan. A tool like the inexpensive
   RTL-SDR and [`rtl_433`](https://github.com/merbanan/rtl_433) is handy to confirm
