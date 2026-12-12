@@ -93,8 +93,8 @@ def decode_command(model: RemoteModel, dips: str, timings: Sequence[int]) -> str
     bits = frame_bits(
         timings, len(head) + model.dip_count + len(mid) + command_length
     )
-    if bits is None and model.configurable_dimmer:
-        # CR400 can have uniform payloads (e.g. all DIPs off, dimmer off,
+    if bits is None and head == "0" and len(head) + model.dip_count + len(mid) + command_length == 13:
+        # RC400 and DL4111G can have uniform payloads (e.g. all DIPs off,
         # release). The generic adaptive decoder needs two pulse classes.
         # Accept a uniform payload only when every pair agrees by ratio.
         values = list(timings)

@@ -162,6 +162,7 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
                 if model.configurable_dimmer:
                     data[CONF_DIMMER] = user_input.get(CONF_DIMMER, True)
+                if len(model.light_commands) > 1:
                     data[CONF_UPPER_LIGHT] = user_input.get(CONF_UPPER_LIGHT, False)
                 if receiver := user_input.get(CONF_RECEIVER):
                     data[CONF_RECEIVER] = receiver
@@ -204,6 +205,7 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if model.configurable_dimmer:
             fields[vol.Required(CONF_DIMMER, default=source.get(CONF_DIMMER, True))] = bool
+        if len(model.light_commands) > 1:
             fields[vol.Required(CONF_UPPER_LIGHT, default=source.get(CONF_UPPER_LIGHT, False))] = bool
         if receivers:
             # A suggested value (not a default) so the user can clear it to stop

@@ -6,8 +6,8 @@
 Control a **Minka RF ceiling fan** from Home Assistant.
 
 Minka makes a range of RF-controlled products under different product lines. This
-integration supports the **3-speed RC120** and the **6-speed RC400 / CR400T**
-DIP-switch remotes.
+integration supports the **3-speed RC120**, **6-speed RC400 / CR400T**, and
+**3-speed DL-4111G-01** DIP-switch remotes.
 
 The fan's handheld remote talks over sub-GHz RF (303.875 MHz OOK). This integration
 reproduces those signals through Home Assistant's `radio_frequency` transmitter
@@ -39,6 +39,7 @@ over 303.875 MHz. The following models of remote control are known to be compati
 | ----- | ----- | ------- | ------------ | ----- |
 | <img src="/images/remotes/rc120/rc120-sl.jpg" width="200" alt="Minka RC120-SL remote" /> | **RC120** / **DL-4103T02** | 5: low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
 | | **RC400 / CR400T** | 6 speeds, off, reverse, upper/lower light | 5-position + separate dimmer switch | Experimental; decoded from real Flipper Zero captures. See [protocol notes](remotes/CR400T.md). |
+| | **DL-4111G-01** | 3 speeds, off, upper/lower light | 8-position (two banks of four) | Experimental; decoded from real Flipper Zero captures. See [protocol notes](remotes/DL-4111G-01.md). |
 
 **Address-less learning remotes are not supported.** Certain Minka systems (often marketed
 as "256-bit") have **no DIP switches** and pair with a *learn* button on the
@@ -72,12 +73,13 @@ This integration is a custom repository in the Home Assistant Marketplace
 2. Choose your `radio_frequency` transmitter and give the fan a name. If you
    have a compatible `radio_frequency` receiver, you can optionally pick it too.
 3. Enter the **DIP switches** matching the switches in your remote's battery
-   compartment, in order (off = `0`, on = `1`): four bits for RC120, five for RC400.
-   For RC400 also match the separate DIMMER / ON/OFF switch and enable the upper
-   light only if the fan has a separate uplight.
+   compartment, in order (off = `0`, on = `1`): four bits for RC120, five for RC400, and eight for DL-4111G-01
+   (left bank switches 1–4 followed by right bank switches 1–4).
+   For RC400 also match the separate DIMMER / ON/OFF switch. For RC400 and
+   DL-4111G-01, enable the upper light only if the fan has a separate uplight.
 
 This creates a device with a fan entity and a light entity (two lights if enabled
-for RC400). RC400 direction is a toggle with assumed state; use the direction correction
+for RC400 or DL-4111G-01). RC400 direction is a toggle with assumed state; use the direction correction
 button to align it without RF. Brightness cannot
 be measured over RF and no brightness slider is exposed.
 
@@ -94,7 +96,7 @@ state. Nothing is transmitted in response.
 
 - Only frames from a remote with **your fan's DIP switches** count, so other
   fans' remotes are ignored.
-- Each button press counts once. RC400 waits for a confirmed short light press
+- Each button press counts once. RC400 and DL-4111G-01 wait for a confirmed short light press
   and release before toggling; long holds change brightness on the fan and are
   not interpreted as on/off toggles. Timing is heuristic and missed release
   frames may prevent a state update. Use the light correction button if needed.

@@ -161,10 +161,42 @@ RC400 = RemoteModel(
 )
 
 
+# DL-4111G-01 (FCC ID Y7ZDL4111T). Confirmed from Flipper RAW
+# captures of all six buttons and four distinct eight-switch addresses.
+DL4111G = RemoteModel(
+    model_id="dl4111g",
+    name="Minka DL-4111G-01 (3-speed, dual light)",
+    manufacturer="Minka",
+    frequency_hz=303_875_000,
+    repeat_count=8,
+    frame_head="0",
+    frame_mid="",
+    dip_count=8,
+    default_dips="00000000",
+    command_bits={
+        "off": "1010",
+        "low": "0010",
+        "medium": "0100",
+        "high": "1000",
+        "light": "1001",
+        "light_upper": "0101",
+    },
+    release_command="0000",
+    speeds=("low", "medium", "high"),
+    has_light=True,
+    reversible=False,
+    frame_gap_us=11_700,
+    release_repeat_count=3,
+    light_commands=("light", "light_upper"),
+    confirm_frames=2,
+)
+
+
 # Every supported remote, keyed by ``model_id``. Add new models here.
 MODELS: Mapping[str, RemoteModel] = {
     RC120_SL.model_id: RC120_SL,
     RC400.model_id: RC400,
+    DL4111G.model_id: DL4111G,
 }
 
 # Model the config flow's picker defaults to.

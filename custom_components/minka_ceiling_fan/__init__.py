@@ -62,10 +62,9 @@ async def async_setup_entry(
         model = replace(
             model,
             frame_mid="1" if entry.data.get(CONF_DIMMER, True) else "0",
-            light_commands=model.light_commands if entry.data.get(
-                CONF_UPPER_LIGHT, False
-            ) else ("light",),
         )
+    if len(model.light_commands) > 1 and not entry.data.get(CONF_UPPER_LIGHT, False):
+        model = replace(model, light_commands=("light",))
     entry.runtime_data = MinkaCeilingFanData(
         model=model,
         transmitter=entry.data[CONF_TRANSMITTER],
