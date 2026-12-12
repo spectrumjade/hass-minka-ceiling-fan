@@ -6,8 +6,8 @@
 Control a **Minka RF ceiling fan** from Home Assistant.
 
 Minka makes a range of RF-controlled products under different product lines. This
-integration is built to grow across them; its first supported product type is the
-**3-speed ceiling fan** driven by the DIP-switch **RC120** remote.
+integration supports the **3-speed RC120** and the **6-speed RC400 / CR400T**
+DIP-switch remotes.
 
 The fan's handheld remote talks over sub-GHz RF (303.875 MHz OOK). This integration
 reproduces those signals through Home Assistant's `radio_frequency` transmitter
@@ -38,13 +38,14 @@ over 303.875 MHz. The following models of remote control are known to be compati
 |       | Model | Buttons | DIP switches | Notes |
 | ----- | ----- | ------- | ------------ | ----- |
 | <img src="/images/remotes/rc120/rc120-sl.jpg" width="200" alt="Minka RC120-SL remote" /> | **RC120** / **DL-4103T02** | 5: low / medium / high / off, plus light toggle | 4-position | Also seems to be used in certain Hampton Bay models. See [reverse-engineering notes](remotes/DL-4103T02.md). |
+| | **RC400 / CR400T** | 6 speeds, off, reverse, upper/lower light | 5-position + separate dimmer switch | Experimental; decoded from real Flipper Zero captures. See [protocol notes](remotes/CR400T.md). |
 
-**Learning remotes are not supported.** Certain Minka systems (often marketed
+**Address-less learning remotes are not supported.** Certain Minka systems (often marketed
 as "256-bit") have **no DIP switches** and pair with a *learn* button on the
 receiver.
 
 **Got a different DIP-switch remote?** Other 32-bit / DIP-switch Minka remotes (such
-as the eight-switch **RC210** and **RC400**) use a different bit layout and command
+as the **RC210**) use a different bit layout and command
 encoding, so they won't work as-is. Please
 [open an issue](https://github.com/spectrumjade/hass-minka-ceiling-fan/issues) or a pull
 request; a capture of your remote with
@@ -70,11 +71,15 @@ This integration is a custom repository in the Home Assistant Marketplace
    **Minka Ceiling Fan (RF)**.
 2. Choose your `radio_frequency` transmitter and give the fan a name. If you
    have a compatible `radio_frequency` receiver, you can optionally pick it too.
-3. Enter the **DIP switches**: four bits matching the switches in your remote's
-   battery compartment, in order (off = `0`, on = `1`). If you've never touched
-   them, leave the default `0000`.
+3. Enter the **DIP switches** matching the switches in your remote's battery
+   compartment, in order (off = `0`, on = `1`): four bits for RC120, five for RC400.
+   For RC400 also match the separate DIMMER / ON/OFF switch and enable the upper
+   light only if the fan has a separate uplight.
 
-This creates one device with a `fan` entity and a `light` entity.
+This creates a device with a fan entity and a light entity (two lights if enabled
+for RC400). RC400 direction is a toggle with assumed state; use the direction correction
+button to align it without RF. Brightness cannot
+be measured over RF and no brightness slider is exposed.
 
 Because the fan offers no feedback, both entities use **assumed state**: Home
 Assistant shows its best guess of the current state, the same way the remote works.
@@ -89,8 +94,10 @@ state. Nothing is transmitted in response.
 
 - Only frames from a remote with **your fan's DIP switches** count, so other
   fans' remotes are ignored.
-- Each button press counts once, however long it's held, so a light press
-  toggles the light exactly once.
+- Each button press counts once. RC400 waits for a confirmed short light press
+  and release before toggling; long holds change brightness on the fan and are
+  not interpreted as on/off toggles. Timing is heuristic and missed release
+  frames may prevent a state update. Use the light correction button if needed.
 - For a second after Home Assistant transmits, frames for this fan are ignored,
   so a receiver hearing Home Assistant's own transmission doesn't count it as a
   press.
@@ -130,3 +137,4 @@ Assistant sends as `Transmitting ...`.
 ## License
 
 Released under the [MIT License](LICENSE).
+

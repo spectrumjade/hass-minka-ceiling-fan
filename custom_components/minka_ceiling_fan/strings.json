@@ -28,12 +28,16 @@
           "name": "Name",
           "transmitter": "RF transmitter",
           "receiver": "RF receiver (optional)",
-          "dips": "DIP switches"
+          "dips": "DIP switches",
+          "dimmer": "Dimmer enabled",
+          "upper_light": "Has separate upper light"
         },
         "data_description": {
           "transmitter": "The radio_frequency entity that will send the codes.",
           "receiver": "A radio_frequency receiver tuned to this model's frequency, used to hear the physical remote. Leave empty if you don't have one.",
-          "dips": "The bits matching the DIP switch positions in your remote's battery compartment, in order (off = 0, on = 1)."
+          "dips": "The bits matching the DIP switch positions in your remote's battery compartment, in order (off = 0, on = 1).",
+          "dimmer": "Match the separate DIMMER / ON/OFF switch on the remote. This selects the RF mode, not a brightness slider.",
+          "upper_light": "Enable only if your fan has an independent upper light."
         }
       }
     },

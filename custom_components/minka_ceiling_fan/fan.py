@@ -24,7 +24,7 @@ from homeassistant.util.percentage import (
 )
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN, SIGNAL_REMOTE_PRESS
+from .const import DOMAIN, SIGNAL_DIRECTION_SYNC, SIGNAL_REMOTE_PRESS
 from .transmit import async_transmit
 
 
@@ -53,6 +53,7 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         self._dips = data.dips
         self._speeds = list(self._model.speeds)
         self._press_signal = f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}"
+        self._direction_sync_signal = f"{SIGNAL_DIRECTION_SYNC}_{entry.entry_id}"
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -89,6 +90,12 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
                 self.hass, self._press_signal, self._handle_remote_press
             )
         )
+        if self._model.direction_toggle:
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass, self._direction_sync_signal, self._handle_direction_sync
+                )
+            )
         if (last_state := await self.async_get_last_state()) is None:
             return
         self._attr_is_on = last_state.state == STATE_ON
@@ -99,6 +106,11 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         if self._model.reversible:
             if (direction := last_state.attributes.get(ATTR_DIRECTION)) is not None:
                 self._attr_current_direction = direction
+
+    @callback
+    def _handle_direction_sync(self) -> None:
+        """Correct the assumed direction without emitting RF."""
+        self._handle_remote_press(DIRECTION_REVERSE)
 
     @callback
     def _handle_remote_press(self, command: str) -> None:
@@ -112,6 +124,11 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
                 self._speeds, command
             )
             self._last_on_percentage = self._attr_percentage
+        elif self._model.direction_toggle and command == DIRECTION_REVERSE:
+            self._attr_current_direction = (
+                DIRECTION_REVERSE if self._attr_current_direction == DIRECTION_FORWARD
+                else DIRECTION_FORWARD
+            )
         elif self._model.reversible and command in (
             DIRECTION_FORWARD,
             DIRECTION_REVERSE,
@@ -170,6 +187,12 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         ``direction`` is Home Assistant's forward/reverse constant, which the
         reversible model uses verbatim as a ``command_bits`` key.
         """
-        await self._async_send(direction)
+        if self._model.direction_toggle:
+            if direction == self._attr_current_direction:
+                return
+            await self._async_send(DIRECTION_REVERSE)
+        else:
+            await self._async_send(direction)
         self._attr_current_direction = direction
         self.async_write_ha_state()
+

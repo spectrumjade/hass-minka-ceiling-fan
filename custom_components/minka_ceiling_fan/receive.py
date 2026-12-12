@@ -70,7 +70,7 @@ def async_start_receiver_listener(
     the fan in log lines. Returns a callback that stops listening.
     """
     unsubscribe_signal: CALLBACK_TYPE | None = None
-    tracker = PressTracker()
+    tracker = PressTracker(model.confirm_frames)
 
     @callback
     def handle_signal(signal: RadioFrequencyReceivedSignal) -> None:
@@ -139,3 +139,4 @@ def async_start_receiver_listener(
         unsubscribe()
 
     return stop
+

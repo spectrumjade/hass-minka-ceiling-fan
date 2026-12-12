@@ -53,7 +53,7 @@ def frame_bits(timings: Sequence[int], bit_count: int) -> str | None:
     end = len(timings)
     while end and timings[end - 1] < 0:
         end -= 1
-    values = timings[:end]
+    values = list(timings[:end])
     if len(values) != 2 * bit_count - 1:
         return None
     # Strictly alternating, mark first: marks at even indexes, spaces at odd.
@@ -93,6 +93,22 @@ def decode_command(model: RemoteModel, dips: str, timings: Sequence[int]) -> str
     bits = frame_bits(
         timings, len(head) + model.dip_count + len(mid) + command_length
     )
+    if bits is None and model.configurable_dimmer:
+        # CR400 can have uniform payloads (e.g. all DIPs off, dimmer off,
+        # release). The generic adaptive decoder needs two pulse classes.
+        # Accept a uniform payload only when every pair agrees by ratio.
+        values = list(timings)
+        while values and values[-1] < 0:
+            values.pop()
+        if len(values) == 25 and 180 <= values[0] <= 500:
+            pairs = list(zip(values[1::2], values[2::2], strict=True))
+            if all(180 <= -space <= 850 and 180 <= mark <= 850
+                   and 780 <= mark - space <= 1250
+                   and abs(mark + space) >= 120 for space, mark in pairs):
+                payload = "".join("1" if mark > -space else "0"
+                                  for space, mark in pairs)
+                if len(set(payload)) == 1:
+                    bits = "0" + payload
     if bits is None:
         return None
     dips_start = len(head)
@@ -121,16 +137,51 @@ class PressTracker:
     # Frames of one held press arrive ~25 ms apart; a few may be dropped.
     PRESS_GAP = 0.5
 
-    def __init__(self) -> None:
+    def __init__(self, confirm_frames: int = 1) -> None:
         """Start with no press in progress."""
         self._command: str | None = None
         self._last_frame = 0.0
+        self._confirm_frames = confirm_frames
+        self._candidate: str | None = None
+        self._count = 0
+        self._press_started: float = 0.0
 
     def feed(self, command: str, now: float) -> str | None:
         """Record a decoded frame received at ``now`` (monotonic seconds).
 
         Returns the command when the frame starts a new press, else ``None``.
         """
+        if self._confirm_frames > 1:
+            # CR400 may emit a different command for a single frame during
+            # release. Require consecutive matches and latch until release
+            # or silence rather than interpreting that as a new press.
+            if now - self._last_frame > self.PRESS_GAP:
+                self._candidate = self._command = None
+                self._count = 0
+            self._last_frame = now
+            if command == RELEASE:
+                pressed = self._command
+                duration = now - self._press_started
+                self._candidate = self._command = None
+                self._count = 0
+                # A light tap toggles on release; a hold dims instead.
+                # The brightness and resulting on/off state are not observable.
+                if pressed in ("light", "light_upper") and duration < 0.65:
+                    return pressed
+                return None
+            if self._command is not None:
+                return None
+            if command != self._candidate:
+                self._candidate = command
+                self._count = 0
+                self._press_started = now
+            self._count += 1
+            if self._count >= self._confirm_frames:
+                self._command = command
+                if command in ("light", "light_upper"):
+                    return None  # defer until release to distinguish a hold
+                return command
+            return None
         previous, last_frame = self._command, self._last_frame
         self._last_frame = now
         if command == RELEASE:
@@ -140,3 +191,4 @@ class PressTracker:
         if command == previous and now - last_frame <= self.PRESS_GAP:
             return None  # the same button, still held
         return command
+
