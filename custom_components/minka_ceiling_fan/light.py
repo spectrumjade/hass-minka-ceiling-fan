@@ -29,7 +29,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the fan's light from a config entry."""
-    async_add_entities([MinkaCeilingFanLight(entry)])
+    async_add_entities(
+        [MinkaCeilingFanLight(entry, command)
+         for command in entry.runtime_data.model.light_commands]
+    )
 
 
 class MinkaCeilingFanLight(LightEntity, RestoreEntity):
@@ -42,15 +45,23 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
     _attr_color_mode = ColorMode.ONOFF
     _attr_supported_color_modes = {ColorMode.ONOFF}
 
-    def __init__(self, entry: MinkaCeilingFanConfigEntry) -> None:
+    def __init__(
+        self, entry: MinkaCeilingFanConfigEntry, command: str = "light"
+    ) -> None:
         """Initialize the light."""
         data = entry.runtime_data
         self._model = data.model
         self._transmitter = data.transmitter
         self._dips = data.dips
-        self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}"
+        self._command = command
+        suffix = "" if command == "light" else "_upper"
+        if command == "light_upper":
+            self._attr_name = "Upper light"
+        elif len(self._model.light_commands) > 1:
+            self._attr_name = "Lower light"
+        self._sync_signal = f"{SIGNAL_LIGHT_SYNC}_{entry.entry_id}{suffix}"
         self._press_signal = f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}"
-        self._attr_unique_id = f"{entry.entry_id}_light"
+        self._attr_unique_id = f"{entry.entry_id}_light{suffix}"
         # Name the shared device here too: platforms set up concurrently, so the
         # entity id must not depend on the fan winning the race to name it.
         self._attr_device_info = DeviceInfo(
@@ -82,7 +93,7 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
     @callback
     def _handle_remote_press(self, command: str) -> None:
         """Toggle the assumed state when the remote's light button is pressed."""
-        if command == "light":
+        if command == self._command:
             self._handle_remote_sync()
 
     @callback
@@ -94,7 +105,7 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
     async def _async_toggle(self) -> None:
         """Send the single light-toggle code."""
         await async_transmit(
-            self.hass, self._model, self._transmitter, self._dips, "light"
+            self.hass, self._model, self._transmitter, self._dips, self._command
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -124,3 +135,4 @@ class MinkaCeilingFanLight(LightEntity, RestoreEntity):
         await self._async_toggle()
         self._attr_is_on = False
         self.async_write_ha_state()
+

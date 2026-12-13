@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -11,6 +11,8 @@ from homeassistant.exceptions import ConfigEntryError
 
 from .const import (
     CONF_DIPS,
+    CONF_DIMMER,
+    CONF_UPPER_LIGHT,
     CONF_MODEL,
     CONF_RECEIVER,
     CONF_TRANSMITTER,
@@ -43,6 +45,7 @@ def _platforms(model: RemoteModel) -> list[Platform]:
     platforms = [Platform.FAN]
     if model.has_light:
         platforms.append(Platform.LIGHT)
+    if model.has_light or model.direction_toggle:
         platforms.append(Platform.BUTTON)
     return platforms
 
@@ -55,6 +58,13 @@ async def async_setup_entry(
     if model_id not in MODELS:
         raise ConfigEntryError(f"Unsupported remote model {model_id!r}")
     model = get_model(model_id)
+    if model.configurable_dimmer:
+        model = replace(
+            model,
+            frame_mid="1" if entry.data.get(CONF_DIMMER, True) else "0",
+        )
+    if len(model.light_commands) > 1 and not entry.data.get(CONF_UPPER_LIGHT, False):
+        model = replace(model, light_commands=("light",))
     entry.runtime_data = MinkaCeilingFanData(
         model=model,
         transmitter=entry.data[CONF_TRANSMITTER],
@@ -83,3 +93,4 @@ async def async_unload_entry(
     return await hass.config_entries.async_unload_platforms(
         entry, _platforms(entry.runtime_data.model)
     )
+

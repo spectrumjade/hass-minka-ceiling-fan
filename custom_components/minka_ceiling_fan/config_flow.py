@@ -30,7 +30,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
-from .const import CONF_DIPS, CONF_MODEL, CONF_RECEIVER, CONF_TRANSMITTER, DOMAIN
+from .const import (
+    CONF_DIPS, CONF_DIMMER, CONF_UPPER_LIGHT, CONF_MODEL, CONF_RECEIVER,
+    CONF_LIMIT_TO_THREE_SPEEDS,
+    CONF_TRANSMITTER, DOMAIN,
+)
 from .models import DEFAULT_MODEL_ID, MODELS, RemoteModel, get_model
 
 _LOGGER = logging.getLogger(__name__)
@@ -157,6 +161,14 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_TRANSMITTER: transmitter,
                     CONF_DIPS: dips,
                 }
+                if model.configurable_dimmer:
+                    data[CONF_DIMMER] = user_input.get(CONF_DIMMER, True)
+                if len(model.light_commands) > 1:
+                    data[CONF_UPPER_LIGHT] = user_input.get(CONF_UPPER_LIGHT, False)
+                if len(model.speeds) == 6:
+                    data[CONF_LIMIT_TO_THREE_SPEEDS] = user_input.get(
+                        CONF_LIMIT_TO_THREE_SPEEDS, False
+                    )
                 if receiver := user_input.get(CONF_RECEIVER):
                     data[CONF_RECEIVER] = receiver
                 if reconfigure:
@@ -196,6 +208,15 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_DIPS, default=source.get(CONF_DIPS, model.default_dips)
             ): str,
         }
+        if model.configurable_dimmer:
+            fields[vol.Required(CONF_DIMMER, default=source.get(CONF_DIMMER, True))] = bool
+        if len(model.light_commands) > 1:
+            fields[vol.Required(CONF_UPPER_LIGHT, default=source.get(CONF_UPPER_LIGHT, False))] = bool
+        if len(model.speeds) == 6:
+            fields[vol.Required(
+                CONF_LIMIT_TO_THREE_SPEEDS,
+                default=source.get(CONF_LIMIT_TO_THREE_SPEEDS, False),
+            )] = bool
         if receivers:
             # A suggested value (not a default) so the user can clear it to stop
             # listening; a default would be re-filled when the field is emptied.
@@ -217,3 +238,4 @@ class MinkaCeilingFanConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"model": model.name},
         )
+

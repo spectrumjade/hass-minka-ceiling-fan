@@ -51,9 +51,9 @@ async def async_transmit(
     between every frame, including between the last button frame and the first
     release.
     """
-    button = encode_frame(model.build_code(dips, command))
-    release = encode_frame(model.build_release_code(dips))
-    timings = button * model.repeat_count + release * model.repeat_count
+    button = encode_frame(model.build_code(dips, command), model.frame_gap_us)
+    release = encode_frame(model.build_release_code(dips), model.frame_gap_us)
+    timings = button * model.repeat_count + release * (model.release_repeat_count or model.repeat_count)
     # Logged so a receiver capture can be matched against what we sent (to spot
     # our own transmissions echoing back through the receiver).
     _LOGGER.debug(
@@ -76,3 +76,4 @@ async def async_transmit(
         await async_send_command(hass, transmitter, rf_command)
     finally:
         quiet[key] = time.monotonic() + ECHO_WINDOW
+

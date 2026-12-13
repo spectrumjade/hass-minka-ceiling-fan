@@ -62,6 +62,14 @@ class RemoteModel:
     has_light: bool
     reversible: bool
 
+    # Optional model-specific behavior; RC120 defaults remain unchanged.
+    frame_gap_us: int = 10_000
+    release_repeat_count: int | None = None
+    direction_toggle: bool = False
+    light_commands: tuple[str, ...] = ("light",)
+    configurable_dimmer: bool = False
+    confirm_frames: int = 1
+
     def is_valid_dips(self, dips: str) -> bool:
         """Return whether ``dips`` is a valid DIP string for this model."""
         return len(dips) == self.dip_count and set(dips) <= {"0", "1"}
@@ -114,9 +122,81 @@ RC120_SL = RemoteModel(
 )
 
 
+# CR400T / RC400. Flipper CAME keys omit the leading short mark and use
+# the opposite bit convention to this integration (1 = long mark).
+# Inverting the captured 12 bits therefore gives the physical DIP order,
+# dimmer enabled = 1, and the inverted command bits. Prefix the start mark.
+RC400 = RemoteModel(
+    model_id="rc400",
+    name="Minka RC400 / CR400T (6-speed)",
+    manufacturer="Minka",
+    frequency_hz=303_875_000,
+    repeat_count=8,
+    frame_head="0",
+    frame_mid="1",
+    dip_count=5,
+    default_dips="00000",
+    command_bits={
+        "off": "000010",
+        "speed_1": "001000",
+        "speed_2": "001010",
+        "speed_3": "010000",
+        "speed_4": "011000",
+        "speed_5": "100010",
+        "speed_6": "100000",
+        "reverse": "000100",
+        "light": "000001",  # lower light
+        "light_upper": "001001",
+    },
+    release_command="000000",
+    speeds=("speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6"),
+    has_light=True,
+    reversible=True,
+    frame_gap_us=12_000,
+    release_repeat_count=3,
+    direction_toggle=True,
+    light_commands=("light", "light_upper"),
+    configurable_dimmer=True,
+    confirm_frames=2,
+)
+
+
+# DL-4111G-01 (FCC ID Y7ZDL4111T). Confirmed from Flipper RAW
+# captures of all six buttons and four distinct eight-switch addresses.
+DL4111G = RemoteModel(
+    model_id="dl4111g",
+    name="Minka DL-4111G-01 (3-speed, dual light)",
+    manufacturer="Minka",
+    frequency_hz=303_875_000,
+    repeat_count=8,
+    frame_head="0",
+    frame_mid="",
+    dip_count=8,
+    default_dips="00000000",
+    command_bits={
+        "off": "1010",
+        "low": "0010",
+        "medium": "0100",
+        "high": "1000",
+        "light": "1001",
+        "light_upper": "0101",
+    },
+    release_command="0000",
+    speeds=("low", "medium", "high"),
+    has_light=True,
+    reversible=False,
+    frame_gap_us=11_700,
+    release_repeat_count=3,
+    light_commands=("light", "light_upper"),
+    confirm_frames=2,
+)
+
+
 # Every supported remote, keyed by ``model_id``. Add new models here.
 MODELS: Mapping[str, RemoteModel] = {
     RC120_SL.model_id: RC120_SL,
+    RC400.model_id: RC400,
+    DL4111G.model_id: DL4111G,
 }
 
 # Model the config flow's picker defaults to.
@@ -130,3 +210,4 @@ def get_model(model_id: str) -> RemoteModel:
     handle a model that is no longer supported.
     """
     return MODELS[model_id]
+

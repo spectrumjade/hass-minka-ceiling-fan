@@ -22,7 +22,7 @@ LONG_US = 2 * SHORT_US  # one long pulse
 FRAME_GAP_US = 10_000  # idle gap between repeated frames
 
 
-def encode_frame(code: str) -> list[int]:
+def encode_frame(code: str, gap_us: int = FRAME_GAP_US) -> list[int]:
     """Return mark-first signed timings for a 13-bit binary ``code``."""
     timings: list[int] = []
     for index, bit in enumerate(code):
@@ -31,5 +31,6 @@ def encode_frame(code: str) -> list[int]:
         if index:  # drop the opening space; it is just the idle line
             timings.append(-space)
         timings.append(mark)
-    timings.append(-FRAME_GAP_US)
+    timings.append(-gap_us)
     return timings
+

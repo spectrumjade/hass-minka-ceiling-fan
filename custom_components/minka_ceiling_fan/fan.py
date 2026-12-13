@@ -24,7 +24,13 @@ from homeassistant.util.percentage import (
 )
 
 from . import MinkaCeilingFanConfigEntry
-from .const import DOMAIN, SIGNAL_REMOTE_PRESS
+from .const import (
+    ATTR_PHYSICAL_SPEED,
+    CONF_LIMIT_TO_THREE_SPEEDS,
+    DOMAIN,
+    SIGNAL_DIRECTION_SYNC,
+    SIGNAL_REMOTE_PRESS,
+)
 from .transmit import async_transmit
 
 
@@ -51,8 +57,15 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         self._model = data.model
         self._transmitter = data.transmitter
         self._dips = data.dips
-        self._speeds = list(self._model.speeds)
+        self._physical_speeds = list(self._model.speeds)
+        self._speeds = self._physical_speeds
+        if len(self._physical_speeds) == 6 and entry.data.get(
+            CONF_LIMIT_TO_THREE_SPEEDS, False
+        ):
+            self._speeds = self._physical_speeds[:3]
+        self._physical_speed = 0
         self._press_signal = f"{SIGNAL_REMOTE_PRESS}_{entry.entry_id}"
+        self._direction_sync_signal = f"{SIGNAL_DIRECTION_SYNC}_{entry.entry_id}"
         self._attr_unique_id = entry.entry_id
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -89,10 +102,32 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
                 self.hass, self._press_signal, self._handle_remote_press
             )
         )
+        if self._model.direction_toggle:
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass, self._direction_sync_signal, self._handle_direction_sync
+                )
+            )
         if (last_state := await self.async_get_last_state()) is None:
             return
         self._attr_is_on = last_state.state == STATE_ON
-        if (percentage := last_state.attributes.get(ATTR_PERCENTAGE)) is not None:
+        if len(self._physical_speeds) == 6:
+            # Keep the physical speed when switching between 3- and 6-speed
+            # mode. Older versions saved only the unrestricted percentage.
+            if self._attr_is_on:
+                physical_speed = last_state.attributes.get(ATTR_PHYSICAL_SPEED)
+                if isinstance(physical_speed, int) and 1 <= physical_speed <= 6:
+                    self._set_speed_state(self._physical_speeds[physical_speed - 1])
+                elif (
+                    (percentage := last_state.attributes.get(ATTR_PERCENTAGE))
+                    is not None and percentage > 0
+                ):
+                    self._set_speed_state(
+                        percentage_to_ordered_list_item(
+                            self._physical_speeds, percentage
+                        )
+                    )
+        elif (percentage := last_state.attributes.get(ATTR_PERCENTAGE)) is not None:
             self._attr_percentage = percentage
             if percentage > 0:
                 self._last_on_percentage = percentage
@@ -101,17 +136,24 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
                 self._attr_current_direction = direction
 
     @callback
+    def _handle_direction_sync(self) -> None:
+        """Correct the assumed direction without emitting RF."""
+        self._handle_remote_press(DIRECTION_REVERSE)
+
+    @callback
     def _handle_remote_press(self, command: str) -> None:
         """Follow a button pressed on the physical remote (nothing is sent)."""
         if command == "off":
             self._attr_is_on = False
             self._attr_percentage = 0
-        elif command in self._speeds:
-            self._attr_is_on = True
-            self._attr_percentage = ordered_list_item_to_percentage(
-                self._speeds, command
+            self._physical_speed = 0
+        elif command in self._physical_speeds:
+            self._set_speed_state(command)
+        elif self._model.direction_toggle and command == DIRECTION_REVERSE:
+            self._attr_current_direction = (
+                DIRECTION_REVERSE if self._attr_current_direction == DIRECTION_FORWARD
+                else DIRECTION_FORWARD
             )
-            self._last_on_percentage = self._attr_percentage
         elif self._model.reversible and command in (
             DIRECTION_FORWARD,
             DIRECTION_REVERSE,
@@ -120,6 +162,23 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         else:
             return
         self.async_write_ha_state()
+
+    def _set_speed_state(self, command: str) -> None:
+        """Record the physical speed, clamping only the displayed percentage."""
+        self._physical_speed = self._physical_speeds.index(command) + 1
+        visible_speed = self._speeds[min(self._physical_speed, len(self._speeds)) - 1]
+        self._attr_is_on = True
+        self._attr_percentage = ordered_list_item_to_percentage(
+            self._speeds, visible_speed
+        )
+        self._last_on_percentage = self._attr_percentage
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose the assumed physical speed for six-speed remotes."""
+        if len(self._physical_speeds) == 6:
+            return {ATTR_PHYSICAL_SPEED: self._physical_speed}
+        return None
 
     @property
     def speed_count(self) -> int:
@@ -139,9 +198,7 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
             return
         speed = percentage_to_ordered_list_item(self._speeds, percentage)
         await self._async_send(speed)
-        self._attr_is_on = True
-        self._attr_percentage = ordered_list_item_to_percentage(self._speeds, speed)
-        self._last_on_percentage = self._attr_percentage
+        self._set_speed_state(speed)
         self.async_write_ha_state()
 
     async def async_turn_on(
@@ -162,6 +219,7 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         await self._async_send("off")
         self._attr_is_on = False
         self._attr_percentage = 0
+        self._physical_speed = 0
         self.async_write_ha_state()
 
     async def async_set_direction(self, direction: str) -> None:
@@ -170,6 +228,12 @@ class MinkaCeilingFan(FanEntity, RestoreEntity):
         ``direction`` is Home Assistant's forward/reverse constant, which the
         reversible model uses verbatim as a ``command_bits`` key.
         """
-        await self._async_send(direction)
+        if self._model.direction_toggle:
+            if direction == self._attr_current_direction:
+                return
+            await self._async_send(DIRECTION_REVERSE)
+        else:
+            await self._async_send(direction)
         self._attr_current_direction = direction
         self.async_write_ha_state()
+
