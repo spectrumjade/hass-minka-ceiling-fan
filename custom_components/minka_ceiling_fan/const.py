@@ -17,6 +17,8 @@ CONF_DIPS: Final = "dips"
 CONF_MODEL: Final = "model"
 CONF_DIMMER: Final = "dimmer"
 CONF_UPPER_LIGHT: Final = "upper_light"
+CONF_LIMIT_TO_THREE_SPEEDS: Final = "limit_to_three_speeds"
+ATTR_PHYSICAL_SPEED: Final = "physical_speed"
 # Optional radio_frequency receiver used to hear the physical remote.
 CONF_RECEIVER: Final = "receiver"
 

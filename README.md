@@ -77,6 +77,14 @@ This integration is a custom repository in the Home Assistant Marketplace
    (left bank switches 1–4 followed by right bank switches 1–4).
    For RC400 also match the separate DIMMER / ON/OFF switch. For RC400 and
    DL-4111G-01, enable the upper light only if the fan has a separate uplight.
+4. For RC400/CR400T, optionally enable **Limit fan to first 3 speeds**. This
+   exposes three selectable speeds (33%, 66%, 100% → physical speeds 1, 2, 3)
+   instead of six, so Home Assistant can present discrete speed buttons.
+   The setting defaults to off and is available when reconfiguring an existing fan.
+   The physical remote still works at all six speeds; with a receiver, speeds
+   4–6 show as High (100%) in limited mode. The fan's `physical_speed` attribute
+   records the last assumed physical speed (0 when off), even when limited.
+   Turning on or setting a speed from HA never sends speeds 4–6 in limited mode.
 
 This creates a device with a fan entity and a light entity (two lights if enabled
 for RC400 or DL-4111G-01). RC400 direction is a toggle with assumed state; use the direction correction

@@ -21,6 +21,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.minka_ceiling_fan.const import (
     CONF_DIPS,
+    CONF_LIMIT_TO_THREE_SPEEDS,
     CONF_MODEL,
     CONF_RECEIVER,
     CONF_TRANSMITTER,
@@ -55,6 +56,7 @@ async def test_user_flow_creates_entry(
         result = await _pick_model(hass, result["flow_id"])
         assert result["type"] is FlowResultType.FORM
         assert result["step_id"] == "device"
+        assert CONF_LIMIT_TO_THREE_SPEEDS not in _schema_keys(result)
 
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
